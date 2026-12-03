@@ -1,0 +1,20 @@
+[
+  { "id": "psx", "name": "PlayStation", "short": "PS1", "maker": "Sony", "color": "#5b6cff", "extensions": [".cue", ".chd", ".pbp", ".iso", ".img", ".m3u", ".ecm", ".mds"], "libretro": "Sony - PlayStation", "screenscraperId": 57, "tgdbId": 10 },
+  { "id": "ps2", "name": "PlayStation 2", "short": "PS2", "maker": "Sony", "color": "#2f4bd8", "extensions": [".iso", ".chd", ".cso", ".zso", ".gz", ".elf"], "libretro": "Sony - PlayStation 2", "screenscraperId": 58, "tgdbId": 11 },
+  { "id": "psp", "name": "PlayStation Portable", "short": "PSP", "maker": "Sony", "color": "#7a8aa8", "extensions": [".iso", ".cso", ".chd", ".pbp", ".elf"], "libretro": "Sony - PlayStation Portable", "screenscraperId": 61, "tgdbId": 13 },
+  { "id": "psvita", "name": "PlayStation Vita", "short": "VITA", "maker": "Sony", "color": "#1f7ae0", "extensions": [".psvita"], "libretro": "Sony - PlayStation Vita", "screenscraperId": 62, "tgdbId": 39 },
+  { "id": "snes", "name": "Super Nintendo", "short": "SNES", "maker": "Nintendo", "color": "#8e6cd8", "extensions": [".sfc", ".smc", ".fig", ".swc", ".bs", ".zip", ".7z"], "libretro": "Nintendo - Super Nintendo Entertainment System", "screenscraperId": 4, "tgdbId": 6 },
+  { "id": "n64", "name": "Nintendo 64", "short": "N64", "maker": "Nintendo", "color": "#2fa84f", "extensions": [".z64", ".n64", ".v64", ".zip", ".7z"], "libretro": "Nintendo - Nintendo 64", "screenscraperId": 14, "tgdbId": 3 },
+  { "id": "gc", "name": "GameCube", "short": "GC", "maker": "Nintendo", "color": "#6a4fc9", "extensions": [".iso", ".gcm", ".gcz", ".rvz", ".ciso", ".dol"], "libretro": "Nintendo - GameCube", "screenscraperId": 13, "tgdbId": 2 },
+  { "id": "wii", "name": "Wii", "short": "WII", "maker": "Nintendo", "color": "#41b8e6", "extensions": [".iso", ".wbfs", ".rvz", ".wia", ".wad", ".gcz"], "libretro": "Nintendo - Wii", "screenscraperId": 16, "tgdbId": 9 },
+  { "id": "gba", "name": "Game Boy Advance", "short": "GBA", "maker": "Nintendo", "color": "#c23fae", "extensions": [".gba", ".zip", ".7z"], "libretro": "Nintendo - Game Boy Advance", "screenscraperId": 12, "tgdbId": 5 },
+  { "id": "nds", "name": "Nintendo DS", "short": "NDS", "maker": "Nintendo", "color": "#9aa3ad", "extensions": [".nds", ".dsi", ".zip", ".7z"], "libretro": "Nintendo - Nintendo DS", "screenscraperId": 15, "tgdbId": 8 },
+  { "id": "3ds", "name": "Nintendo 3DS", "short": "3DS", "maker": "Nintendo", "color": "#e0453a", "extensions": [".3ds", ".3dsx", ".cci", ".cxi", ".app", ".z3dsx", ".zcci", ".zcxi"], "libretro": "Nintendo - Nintendo 3DS", "screenscraperId": 17, "tgdbId": 4912 },
+  { "id": "switch", "name": "Nintendo Switch", "short": "SWITCH", "maker": "Nintendo", "color": "#e60012", "extensions": [".nsp", ".xci", ".nca", ".nro"], "libretro": "", "screenscraperId": 225, "tgdbId": 4971 },
+  { "id": "dreamcast", "name": "Dreamcast", "short": "DC", "maker": "Sega", "color": "#f08a24", "extensions": [".gdi", ".cdi", ".chd", ".cue"], "libretro": "Sega - Dreamcast", "screenscraperId": 23, "tgdbId": 16 },
+  { "id": "saturn", "name": "Sega Saturn", "short": "SAT", "maker": "Sega", "color": "#3c5a99", "extensions": [".cue", ".chd", ".iso", ".ccd", ".mds"], "libretro": "Sega - Saturn", "screenscraperId": 22, "tgdbId": 17 },
+  { "id": "pc", "name": "PC / Winlator", "short": "PC", "maker": "Windows", "color": "#00a4ef", "extensions": [".desktop"], "libretro": "", "screenscraperId": 138, "tgdbId": 1 },
+  { "id": "rpgmaker", "name": "RPG Maker", "short": "RPGM", "maker": "JoiPlay", "color": "#d4a017", "extensions": [".rpgproject", ".rgss3a", ".rgss2a", ".rgssad", ".exe"], "libretro": "", "screenscraperId": null, "tgdbId": null },
+  { "id": "androidgames", "name": "Jogos Android", "short": "ANDROID", "maker": "Android", "color": "#3ddc84", "extensions": [], "libretro": "", "screenscraperId": null, "tgdbId": null, "virtual": true, "appFilter": "games" },
+  { "id": "androidapps", "name": "Apps Android", "short": "APPS", "maker": "Android", "color": "#8a7dff", "extensions": [], "libretro": "", "screenscraperId": null, "tgdbId": null, "virtual": true, "appFilter": "apps" }
+]

@@ -1,0 +1,171 @@
+{
+  "version": 1,
+  "notes": "Parâmetros de Intent baseados nas configurações públicas usadas por frontends Android (ES-DE/Daijishō). Templates disponíveis: {rom_uri} {rom_path} {rom_name} {rom_basename} {rom_dir} {package} {core} {core_path}",
+  "emulators": [
+    {
+      "id": "retroarch_plus", "name": "RetroArch Plus (64-bit)", "packageName": "com.retroarch.aarch64",
+      "activity": "com.retroarch.browser.retroactivity.RetroActivityFuture",
+      "action": "android.intent.action.MAIN", "category": "", "mimeType": "",
+      "romMode": "extra", "romExtraKey": "ROM", "romExtraType": "string", "romFormat": "path",
+      "extraArgs": "LIBRETRO={core_path}\nCONFIGFILE=/storage/emulated/0/Android/data/{package}/files/retroarch.cfg\nIME=com.android.inputmethod.latin/.LatinIME",
+      "flags": ["CLEAR_TASK", "CLEAR_TOP"],
+      "platforms": ["psx", "snes", "n64", "gba", "nds", "dreamcast", "saturn", "psp"],
+      "cores": { "psx": "swanstation_libretro_android.so", "snes": "snes9x_libretro_android.so", "n64": "mupen64plus_next_gles3_libretro_android.so", "gba": "mgba_libretro_android.so", "nds": "melondsds_libretro_android.so", "dreamcast": "flycast_libretro_android.so", "saturn": "yabasanshiro_libretro_android.so", "psp": "ppsspp_libretro_android.so" },
+      "notes": "Requer acesso a arquivos no RetroArch (o caminho real da ROM é enviado no extra ROM). O núcleo .so precisa estar baixado pelo Online Updater."
+    },
+    {
+      "id": "retroarch", "name": "RetroArch", "packageName": "com.retroarch",
+      "activity": "com.retroarch.browser.retroactivity.RetroActivityFuture",
+      "action": "android.intent.action.MAIN", "category": "", "mimeType": "",
+      "romMode": "extra", "romExtraKey": "ROM", "romExtraType": "string", "romFormat": "path",
+      "extraArgs": "LIBRETRO={core_path}\nCONFIGFILE=/storage/emulated/0/Android/data/{package}/files/retroarch.cfg\nIME=com.android.inputmethod.latin/.LatinIME",
+      "flags": ["CLEAR_TASK", "CLEAR_TOP"],
+      "platforms": ["psx", "snes", "n64", "gba", "nds", "dreamcast", "saturn", "psp"],
+      "cores": { "psx": "swanstation_libretro_android.so", "snes": "snes9x_libretro_android.so", "n64": "mupen64plus_next_gles3_libretro_android.so", "gba": "mgba_libretro_android.so", "nds": "melondsds_libretro_android.so", "dreamcast": "flycast_libretro_android.so", "saturn": "yabasanshiro_libretro_android.so", "psp": "ppsspp_libretro_android.so" },
+      "notes": "Versão da Play Store. Mesmos parâmetros do RetroArch Plus."
+    },
+    {
+      "id": "duckstation", "name": "DuckStation", "packageName": "com.github.stenzek.duckstation",
+      "activity": "com.github.stenzek.duckstation.EmulationActivity",
+      "action": "android.intent.action.MAIN", "category": "", "mimeType": "",
+      "romMode": "extra", "romExtraKey": "bootPath", "romExtraType": "string", "romFormat": "uri",
+      "extraArgs": "", "flags": ["CLEAR_TASK", "CLEAR_TOP"], "platforms": ["psx"], "cores": {}, "notes": ""
+    },
+    {
+      "id": "nethersx2", "name": "NetherSX2", "packageName": "xyz.aethersx2.custom",
+      "activity": "xyz.aethersx2.android.EmulationActivity",
+      "action": "android.intent.action.MAIN", "category": "", "mimeType": "",
+      "romMode": "extra", "romExtraKey": "bootPath", "romExtraType": "string", "romFormat": "uri",
+      "extraArgs": "", "flags": ["CLEAR_TASK", "CLEAR_TOP"], "platforms": ["ps2"], "cores": {}, "notes": "Fork patcheado do AetherSX2."
+    },
+    {
+      "id": "aethersx2", "name": "AetherSX2", "packageName": "xyz.aethersx2.android",
+      "activity": "xyz.aethersx2.android.EmulationActivity",
+      "action": "android.intent.action.MAIN", "category": "", "mimeType": "",
+      "romMode": "extra", "romExtraKey": "bootPath", "romExtraType": "string", "romFormat": "uri",
+      "extraArgs": "", "flags": ["CLEAR_TASK", "CLEAR_TOP"], "platforms": ["ps2"], "cores": {}, "notes": ""
+    },
+    {
+      "id": "ppsspp", "name": "PPSSPP", "packageName": "org.ppsspp.ppsspp",
+      "activity": "org.ppsspp.ppsspp.PpssppActivity",
+      "action": "android.intent.action.VIEW", "category": "android.intent.category.DEFAULT", "mimeType": "",
+      "romMode": "data", "romExtraKey": "", "romExtraType": "string", "romFormat": "uri",
+      "extraArgs": "", "flags": ["CLEAR_TOP"], "platforms": ["psp"], "cores": {}, "notes": ""
+    },
+    {
+      "id": "ppsspp_gold", "name": "PPSSPP Gold", "packageName": "org.ppsspp.ppssppgold",
+      "activity": "org.ppsspp.ppsspp.PpssppActivity",
+      "action": "android.intent.action.VIEW", "category": "android.intent.category.DEFAULT", "mimeType": "",
+      "romMode": "data", "romExtraKey": "", "romExtraType": "string", "romFormat": "uri",
+      "extraArgs": "", "flags": ["CLEAR_TOP"], "platforms": ["psp"], "cores": {}, "notes": ""
+    },
+    {
+      "id": "vita3k", "name": "Vita3K", "packageName": "org.vita3k.emulator",
+      "activity": "org.vita3k.emulator.Emulator",
+      "action": "android.intent.action.MAIN", "category": "", "mimeType": "",
+      "romMode": "none", "romExtraKey": "", "romExtraType": "string", "romFormat": "uri",
+      "extraArgs": "AppStartParameters:array=-r,{rom_basename}", "flags": ["CLEAR_TASK", "CLEAR_TOP"], "platforms": ["psvita"], "cores": {},
+      "notes": "Crie arquivos vazios <TITLE_ID>.psvita (ex: PCSE00000.psvita) para cada jogo instalado no Vita3K."
+    },
+    {
+      "id": "snes9x_ex", "name": "Snes9x EX+", "packageName": "com.explusalpha.Snes9xPlus",
+      "activity": "com.imagine.BaseActivity",
+      "action": "android.intent.action.VIEW", "category": "", "mimeType": "",
+      "romMode": "data", "romExtraKey": "", "romExtraType": "string", "romFormat": "uri",
+      "extraArgs": "", "flags": ["CLEAR_TASK", "CLEAR_TOP"], "platforms": ["snes"], "cores": {}, "notes": ""
+    },
+    {
+      "id": "mupen64plus_fz", "name": "Mupen64Plus FZ", "packageName": "org.mupen64plusae.v3.fzurita",
+      "activity": "paulscode.android.mupen64plusae.SplashActivity",
+      "action": "android.intent.action.VIEW", "category": "android.intent.category.DEFAULT", "mimeType": "",
+      "romMode": "data", "romExtraKey": "", "romExtraType": "string", "romFormat": "uri",
+      "extraArgs": "", "flags": ["CLEAR_TASK", "CLEAR_TOP"], "platforms": ["n64"], "cores": {}, "notes": ""
+    },
+    {
+      "id": "dolphin", "name": "Dolphin", "packageName": "org.dolphinemu.dolphinemu",
+      "activity": "org.dolphinemu.dolphinemu.ui.main.MainActivity",
+      "action": "android.intent.action.VIEW", "category": "", "mimeType": "",
+      "romMode": "extra", "romExtraKey": "AutoStartFiles", "romExtraType": "stringArray", "romFormat": "uri",
+      "extraArgs": "", "flags": ["CLEAR_TASK", "CLEAR_TOP"], "platforms": ["gc", "wii"], "cores": {}, "notes": ""
+    },
+    {
+      "id": "melonds", "name": "melonDS", "packageName": "me.magnum.melonds",
+      "activity": "me.magnum.melonds.ui.emulator.EmulatorActivity",
+      "action": "android.intent.action.MAIN", "category": "", "mimeType": "",
+      "romMode": "extra", "romExtraKey": "uri", "romExtraType": "string", "romFormat": "uri",
+      "extraArgs": "", "flags": ["CLEAR_TASK", "CLEAR_TOP"], "platforms": ["nds"], "cores": {}, "notes": ""
+    },
+    {
+      "id": "drastic", "name": "DraStic", "packageName": "com.dsemu.drastic",
+      "activity": "com.dsemu.drastic.DraSticActivity",
+      "action": "android.intent.action.MAIN", "category": "", "mimeType": "",
+      "romMode": "extra", "romExtraKey": "GAMEPATH", "romExtraType": "string", "romFormat": "path",
+      "extraArgs": "", "flags": ["CLEAR_TASK", "CLEAR_TOP"], "platforms": ["nds"], "cores": {}, "notes": "Recebe o caminho real do arquivo."
+    },
+    {
+      "id": "azahar", "name": "Azahar", "packageName": "org.azahar_emu.azahar",
+      "activity": "org.citra.citra_emu.activities.EmulationActivity",
+      "action": "android.intent.action.MAIN", "category": "", "mimeType": "",
+      "romMode": "extra", "romExtraKey": "SelectedGame", "romExtraType": "string", "romFormat": "uri",
+      "extraArgs": "", "flags": ["CLEAR_TASK", "CLEAR_TOP"], "platforms": ["3ds"], "cores": {}, "notes": ""
+    },
+    {
+      "id": "citra", "name": "Citra", "packageName": "org.citra.citra_emu",
+      "activity": "org.citra.citra_emu.activities.EmulationActivity",
+      "action": "android.intent.action.MAIN", "category": "", "mimeType": "",
+      "romMode": "extra", "romExtraKey": "SelectedGame", "romExtraType": "string", "romFormat": "uri",
+      "extraArgs": "", "flags": ["CLEAR_TASK", "CLEAR_TOP"], "platforms": ["3ds"], "cores": {}, "notes": ""
+    },
+    {
+      "id": "sudachi", "name": "Sudachi", "packageName": "org.sudachi.sudachi_emu",
+      "activity": "org.sudachi.sudachi_emu.activities.EmulationActivity",
+      "action": "android.intent.action.VIEW", "category": "", "mimeType": "",
+      "romMode": "data", "romExtraKey": "", "romExtraType": "string", "romFormat": "uri",
+      "extraArgs": "", "flags": ["CLEAR_TASK", "CLEAR_TOP"], "platforms": ["switch"], "cores": {}, "notes": ""
+    },
+    {
+      "id": "eden", "name": "Eden", "packageName": "dev.eden.eden_emulator",
+      "activity": "org.yuzu.yuzu_emu.activities.EmulationActivity",
+      "action": "android.intent.action.VIEW", "category": "", "mimeType": "",
+      "romMode": "data", "romExtraKey": "", "romExtraType": "string", "romFormat": "uri",
+      "extraArgs": "", "flags": ["CLEAR_TASK", "CLEAR_TOP"], "platforms": ["switch"], "cores": {}, "notes": ""
+    },
+    {
+      "id": "flycast", "name": "Flycast", "packageName": "com.flycast.emulator",
+      "activity": "com.flycast.emulator.MainActivity",
+      "action": "android.intent.action.VIEW", "category": "", "mimeType": "",
+      "romMode": "data", "romExtraKey": "", "romExtraType": "string", "romFormat": "uri",
+      "extraArgs": "", "flags": ["CLEAR_TASK", "CLEAR_TOP"], "platforms": ["dreamcast"], "cores": {}, "notes": ""
+    },
+    {
+      "id": "redream", "name": "Redream", "packageName": "io.recompiled.redream",
+      "activity": "io.recompiled.redream.MainActivity",
+      "action": "android.intent.action.VIEW", "category": "", "mimeType": "",
+      "romMode": "data", "romExtraKey": "", "romExtraType": "string", "romFormat": "uri",
+      "extraArgs": "", "flags": ["CLEAR_TASK", "CLEAR_TOP"], "platforms": ["dreamcast"], "cores": {}, "notes": ""
+    },
+    {
+      "id": "yabasanshiro2", "name": "Yaba Sanshiro 2", "packageName": "org.devmiyax.yabasanshioro2",
+      "activity": "org.uoyabause.android.Yabause",
+      "action": "android.intent.action.MAIN", "category": "", "mimeType": "",
+      "romMode": "extra", "romExtraKey": "org.uoyabause.android.FileNameUri", "romExtraType": "string", "romFormat": "uri",
+      "extraArgs": "", "flags": ["CLEAR_TASK", "CLEAR_TOP"], "platforms": ["saturn"], "cores": {}, "notes": "Versão Pro: org.devmiyax.yabasanshioro2.pro"
+    },
+    {
+      "id": "winlator", "name": "Winlator", "packageName": "com.winlator",
+      "activity": "com.winlator.XServerDisplayActivity",
+      "action": "android.intent.action.MAIN", "category": "", "mimeType": "",
+      "romMode": "extra", "romExtraKey": "shortcut_path", "romExtraType": "string", "romFormat": "path",
+      "extraArgs": "", "flags": ["CLEAR_TASK", "CLEAR_TOP"], "platforms": ["pc"], "cores": {},
+      "notes": "Escaneie a pasta de atalhos .desktop exportados pelo Winlator."
+    },
+    {
+      "id": "joiplay", "name": "JoiPlay", "packageName": "cyou.joiplay.joiplay",
+      "activity": "",
+      "action": "android.intent.action.MAIN", "category": "", "mimeType": "",
+      "romMode": "none", "romExtraKey": "", "romExtraType": "string", "romFormat": "uri",
+      "extraArgs": "", "flags": ["NEW_TASK"], "platforms": ["rpgmaker"], "cores": {},
+      "notes": "JoiPlay não expõe Intent pública de boot direto; o app é aberto na tela principal."
+    }
+  ]
+}

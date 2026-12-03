@@ -1,0 +1,13 @@
+{
+  "appId": "com.retronexus.launcher",
+  "appName": "RetroNexus",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#07080d",
+    "allowMixedContent": false,
+    "captureInput": true
+  },
+  "plugins": {
+    "CapacitorHttp": { "enabled": true }
+  }
+}

@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#121212" />
+    <title>RetroNexus — Console Emulation Frontend</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="stylesheet" href="./src/styles/main.css" />
+  </head>
+  <body>
+    <div id="app" class="console-shell">
+      <!-- Plano de Fundo Dinâmico (Hero Banner) -->
+      <div id="hero-bg" class="hero-backdrop" aria-hidden="true"></div>
+      <div class="hero-scrim" aria-hidden="true"></div>
+
+      <!-- Barra Superior de Status Estilo Console -->
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-logo" aria-hidden="true">◈</span>
+          <span class="brand-name">RETRONEXUS</span>
+          <span id="env-badge" class="env-badge">...</span>
+        </div>
+
+        <div class="topbar-right">
+          <div id="gamepad-status" class="gamepad-pill">
+            <span class="pad-dot"></span><span class="pad-label">Touch / Teclado</span>
+          </div>
+          <time id="clock-text" class="clock">00:00</time>
+        </div>
+      </header>
+
+      <!-- Barra de Busca Rápida (Ativada pelo Botão Y) -->
+      <section id="search-bar" class="search-bar hidden" aria-label="Busca rápida">
+        <span class="search-icon">⌕</span>
+        <input
+          id="quick-search-input"
+          type="search"
+          placeholder="Filtrar jogos por nome, arquivo ou console..."
+          autocomplete="off"
+        />
+        <button id="search-clear-btn" class="btn btn-sm btn-ghost" type="button">Limpar [B]</button>
+      </section>
+
+      <!-- Hero Banner do Jogo Focado -->
+      <section class="hero-section" aria-live="polite">
+        <div id="hero-cover-frame" class="hero-cover-frame">
+          <img id="hero-cover" class="hero-cover" alt="" />
+        </div>
+        <div class="hero-content">
+          <div class="hero-pills">
+            <span id="hero-platform" class="hero-platform-pill">TODOS</span>
+            <div id="hero-emulator" class="hero-emulator-pill"></div>
+          </div>
+          <h1 id="hero-title" class="hero-title">RetroNexus</h1>
+          <p id="hero-meta" class="hero-meta">Carregando biblioteca...</p>
+          <div class="hero-actions">
+            <button id="hero-play-btn" class="btn btn-primary btn-hero" type="button">
+              <span class="key-badge">A</span> <span id="hero-play-label">Jogar</span>
+            </button>
+            <button id="hero-options-btn" class="btn btn-secondary btn-hero" type="button">
+              <span class="key-badge">X</span> <span>Opções</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Abas de Plataformas / Consoles (L1 / R1) -->
+      <nav class="tabs-bar" aria-label="Consoles e Plataformas">
+        <span class="shoulder-hint">L1</span>
+        <div id="platform-tabs" class="platform-tabs"></div>
+        <span class="shoulder-hint">R1</span>
+      </nav>
+
+      <!-- Grade Principal de Jogos -->
+      <main class="library-stage">
+        <div id="game-grid" class="game-grid" role="grid"></div>
+        <div id="empty-state" class="empty-state hidden"></div>
+      </main>
+
+      <!-- Controle Virtual Flutuante (Opcional para Touch) -->
+      <div id="virtual-pad" class="virtual-pad hidden" aria-label="Controle Virtual">
+        <div class="vpad-dpad">
+          <button class="vbtn v-up" data-vpad-action="up" aria-label="Cima">▲</button>
+          <button class="vbtn v-left" data-vpad-action="left" aria-label="Esquerda">◀</button>
+          <button class="vbtn v-right" data-vpad-action="right" aria-label="Direita">▶</button>
+          <button class="vbtn v-down" data-vpad-action="down" aria-label="Baixo">▼</button>
+        </div>
+        <div class="vpad-abxy">
+          <button class="vbtn v-y" data-vpad-action="search" aria-label="Y">Y</button>
+          <button class="vbtn v-x" data-vpad-action="options" aria-label="X">X</button>
+          <button class="vbtn v-b" data-vpad-action="back" aria-label="B">B</button>
+          <button class="vbtn v-a" data-vpad-action="confirm" aria-label="A">A</button>
+        </div>
+      </div>
+
+      <!-- Barra HUD Dinâmica do Rodapé -->
+      <footer id="hud-bar" class="hud-bar" aria-label="Atalhos do Controle"></footer>
+    </div>
+
+    <!-- Modais & Notificações -->
+    <div id="modal-root" class="modal-root hidden"></div>
+    <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
