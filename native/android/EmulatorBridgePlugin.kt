@@ -367,12 +367,10 @@ class EmulatorBridgePlugin : Plugin() {
         } catch (ex: ActivityNotFoundException) {
             // Tenta fallback para getLaunchIntentForPackage caso a Activity informada tenha mudado de nome
             val fallback = pm.getLaunchIntentForPackage(packageName)
-            if (fallback != null) {
-                fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                activity.startActivity(fallback)
+            if (fallback != null && startSafely(fallback)) {
                 call.resolve(JSObject().put("launched", true).put("usedFallback", true))
             } else {
-                call.reject("Activity '${activityClass}' não encontrada no pacote '$packageName': ${ex.message}")
+                call.reject("Activity '${activityClass}' não encontrada no pacote '$packageName'.")
             }
         } catch (ex: Exception) {
             call.reject("Falha ao disparar Intent para '$packageName': ${ex.message}", ex)
@@ -569,6 +567,17 @@ class EmulatorBridgePlugin : Plugin() {
         }
     }
 
+    /** Abre o intent de fallback sem deixar uma segunda exceção derrubar a chamada. */
+    private fun startSafely(intent: Intent): Boolean {
+        return try {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            activity.startActivity(intent)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     private fun drawableToDataUrl(drawable: Drawable, size: Int): String {
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -613,12 +622,10 @@ class EmulatorBridgePlugin : Plugin() {
             call.resolve(JSObject().put("launched", true))
         } catch (ex: ActivityNotFoundException) {
             val fallback = pm.getLaunchIntentForPackage(pkg)
-            if (fallback != null) {
-                fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                activity.startActivity(fallback)
+            if (fallback != null && startSafely(fallback)) {
                 call.resolve(JSObject().put("launched", true).put("usedFallback", true))
             } else {
-                call.reject("Não foi possível abrir '$pkg': ${ex.message}")
+                call.reject("Não foi possível abrir '$pkg'.")
             }
         } catch (ex: Exception) {
             call.reject("Falha ao abrir '$pkg': ${ex.message}", ex)

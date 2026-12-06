@@ -125,6 +125,7 @@ class StateManager {
   async init() {
     this.settings = storageService.loadSettings();
     this.emulators = storageService.loadEmulators(this.presets);
+    this._migratePresets();
     this.platformConfigs = storageService.loadPlatformConfigs();
     this.games = await storageService.loadAllGames();
     this.artworkMap = await storageService.loadAllArtwork();
@@ -163,6 +164,22 @@ class StateManager {
     }
 
     this.emit('init');
+  }
+
+  /**
+   * Quando os presets mudam de versão (ex: intent corrigida), atualiza os emuladores padrão
+   * salvos no aparelho. Os criados pelo usuário ficam como estão.
+   */
+  _migratePresets() {
+    const version = presetsData.version || 1;
+    if (this.settings.presetsVersion === version) return;
+    // Presets não podem ser excluídos pela interface, então entram todos (inclusive os novos)
+    const presetIds = new Set(this.presets.map((p) => p.id));
+    const userEmulators = this.emulators.filter((e) => e.isCustom || !presetIds.has(e.id));
+    this.emulators = [...this.presets.map((p) => ({ ...p, isCustom: false })), ...userEmulators];
+    this.settings.presetsVersion = version;
+    storageService.saveEmulators(this.emulators);
+    storageService.saveSettings(this.settings);
   }
 
   getTabs() {
@@ -340,11 +357,14 @@ class StateManager {
       if (override) return override;
     }
     const cfg = this.platformConfigs[game.platformId];
+    const candidates = this.getEmulatorsForPlatform(game.platformId);
     if (cfg?.defaultEmulatorId) {
       const def = this.getEmulator(cfg.defaultEmulatorId);
-      if (def) return def;
+      // Padrão desinstalado não deve travar o jogo se houver outro compatível instalado
+      if (def && (this.isPackageInstalled(def.packageName) || !candidates.some((e) => this.isPackageInstalled(e.packageName)))) {
+        return def;
+      }
     }
-    const candidates = this.getEmulatorsForPlatform(game.platformId);
     return candidates[0] || null;
   }
 
@@ -578,14 +598,13 @@ class StateManager {
     const picked = await nativeBridge.pickRomDirectory(platformId, platform?.name);
     if (!picked || picked.cancelled) return null;
 
-    const existing = this.platformConfigs[platformId] || {};
-    const defaultEmu = existing.defaultEmulatorId || this.getEmulatorsForPlatform(platformId)[0]?.id || '';
     this.enablePlatform(platformId, { silent: true });
 
+    // Emulador fica em "Automático" até o usuário escolher um: assim instalar outro depois funciona sozinho
     this.updatePlatformConfig(platformId, {
       treeUri: picked.treeUri,
-      displayName: picked.displayName,
-      defaultEmulatorId: defaultEmu
+      rootDocId: '',
+      displayName: picked.displayName
     });
 
     const count = await this.scanPlatform(platformId);
@@ -676,8 +695,7 @@ class StateManager {
         ...existing,
         treeUri: folder.treeUri,
         rootDocId: folder.rootDocId || '',
-        displayName: `${root.displayName}/${folder.name}`,
-        defaultEmulatorId: existing.defaultEmulatorId || this.getEmulatorsForPlatform(platformId)[0]?.id || ''
+        displayName: `${root.displayName}/${folder.name}`
       };
     }
     storageService.savePlatformConfigs(this.platformConfigs);
@@ -770,7 +788,12 @@ class StateManager {
         await storageService.replacePlatformGames(platformId, []);
       }
       this.games = this.games.filter((g) => !g.isApp);
-      if (APP_PLATFORM_IDS.includes(this.activeTab)) this.activeTab = 'all';
+      if (APP_PLATFORM_IDS.includes(this.activeTab)) {
+        this.activeTab = 'all';
+        this.focusedIndex = 0;
+        this.settings.lastActiveTab = 'all';
+        storageService.saveSettings(this.settings);
+      }
       this.emit('games');
     }
   }
@@ -782,7 +805,9 @@ class StateManager {
   async scanAllConfiguredPlatforms() {
     let total = 0;
     const errors = [];
-    for (const [platformId, cfg] of Object.entries(this.platformConfigs)) {
+    // Só os consoles que estão nas abas (config antiga de console removido fica de fora)
+    for (const platformId of this.settings.enabledPlatforms || []) {
+      const cfg = this.platformConfigs[platformId];
       if (!cfg?.treeUri) continue;
       try {
         total += await this.scanPlatform(platformId);
@@ -812,7 +837,10 @@ class StateManager {
 
   async removeGame(gameId) {
     const game = this.games.find((g) => g.id === gameId);
+    const visibleIdx = this.getVisibleGames().findIndex((g) => g.id === gameId);
     this.games = this.games.filter((g) => g.id !== gameId);
+    // Mantém o foco no vizinho em vez de pular para o primeiro da lista
+    if (visibleIdx >= 0 && visibleIdx < this.focusedIndex) this.focusedIndex--;
     delete this.artworkMap[gameId];
     await storageService.deleteGame(gameId);
     // Mantém o jogo oculto nos próximos escaneamentos (a ROM continua no disco)
@@ -872,7 +900,8 @@ class StateManager {
   }
 
   async scrapeMissingArtwork(onProgress) {
-    const missing = this.games.filter((g) => !this.artworkMap[g.id]?.coverUrl);
+    // Apps Android já têm ícone e não existem nas bases de capas de jogos retrô
+    const missing = this._gamesOfShownPlatforms().filter((g) => !g.isApp && !this.artworkMap[g.id]?.coverUrl);
     let found = 0;
     for (let i = 0; i < missing.length; i++) {
       const game = missing[i];
@@ -900,7 +929,7 @@ class StateManager {
 
     const emulator = this.resolveEmulatorForGame(game);
     if (!emulator) {
-      throw new Error('Nenhum emulador configurado para esta plataforma. Abra Configurações [Start] para vincular um emulador.');
+      throw new Error('Nenhum emulador para este console. Aperte Start e veja a aba Emuladores.');
     }
 
     const result = await nativeBridge.launchGame(game, emulator);
@@ -919,12 +948,17 @@ class StateManager {
     this.emit('settings');
   }
 
+  /**
+   * Biblioteca de exemplo para testar no navegador. Nunca sobrescreve a pasta real de um console.
+   */
   async seedDemoLibrary() {
     const demoPlatforms = ['ps2', 'psp', 'psx', 'snes', 'n64', 'gba', 'nds', '3ds', 'dreamcast', 'switch', 'pc'];
     const now = Date.now();
     const seededGames = [];
 
     for (const platformId of demoPlatforms) {
+      const realFolder = this.platformConfigs[platformId]?.treeUri;
+      if (realFolder && !realFolder.startsWith('mock://')) continue;
       this.enablePlatform(platformId, { silent: true });
       const files = DEMO_ROMS_BY_PLATFORM[platformId] || [];
       const emu = this.getEmulatorsForPlatform(platformId)[0];

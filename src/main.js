@@ -95,7 +95,7 @@ function showToast(message, type = 'info') {
 let busyTask = false;
 async function runTask(fn, errorPrefix = 'Falha') {
   if (busyTask) {
-    showToast('Aguarde a operação atual terminar...', 'info');
+    showToast('Espere terminar o que está rodando.', 'info');
     return undefined;
   }
   busyTask = true;
@@ -154,15 +154,15 @@ function renderHero() {
     el.heroPlatform.style.setProperty('--pill-color', tab?.color || '#9a9a9a');
     const isConsoleTab = tab && !tab.special && !tab.virtual;
     el.heroTitle.textContent = state.searchQuery
-      ? 'Nenhum jogo encontrado'
+      ? 'Nada encontrado'
       : isConsoleTab
         ? tab.name
         : 'Sua biblioteca';
     el.heroMeta.textContent = state.searchQuery
-      ? `Filtro ativo: "${state.searchQuery}"`
+      ? `Busca: "${state.searchQuery}"`
       : isConsoleTab
-        ? 'Nenhum jogo ainda. Escolha a pasta deste console.'
-        : 'Adicione consoles e escolha as pastas para ver seus jogos aqui.';
+        ? 'Nenhum jogo ainda.'
+        : state.getEnabledPlatforms().length ? '' : 'Comece adicionando um console.';
     el.heroEmulator.innerHTML = '';
     el.heroCoverFrame.classList.remove('icon-cover');
     el.heroCoverFrame.classList.add('empty');
@@ -180,7 +180,7 @@ function renderHero() {
   el.heroBg.style.setProperty('--hero-accent', platform?.color || '#9a9a9a');
   setBackdrop(state.getBackdropUrl(game));
 
-  el.heroPlatform.textContent = `${platform?.short || game.platformId} · ${platform?.name || ''}`;
+  el.heroPlatform.textContent = platform?.name || game.platformId;
   el.heroPlatform.style.setProperty('--pill-color', platform?.color || '#9a9a9a');
   el.heroTitle.textContent = game.title;
 
@@ -193,32 +193,37 @@ function renderHero() {
   el.heroPlayLabel.textContent = game.isApp ? 'Abrir' : 'Jogar';
 
   const metaParts = [
-    game.favorite ? '★ Favorito' : null,
-    game.playCount > 0 ? `${game.playCount}x jogado (${formatRelativeTime(game.lastPlayed)})` : 'Pronto para jogar',
-    game.isApp ? game.packageName : formatBytes(game.size)
+    game.favorite ? '★' : null,
+    game.playCount > 0 ? `Jogado ${formatRelativeTime(game.lastPlayed).toLowerCase()}` : null,
+    game.isApp ? null : formatBytes(game.size)
   ].filter(Boolean);
   el.heroMeta.textContent = metaParts.join('  •  ');
 
   if (game.isApp) {
-    el.heroEmulator.innerHTML = `
-      <span class="status-dot online"></span>
-      <span>${game.platformId === 'androidgames' ? 'Jogo Android nativo' : 'App Android'}</span>
-    `;
+    // A pílula do console já diz "Jogos Android"; repetir aqui só polui
+    el.heroEmulator.innerHTML = '';
   } else if (emu) {
     el.heroEmulator.innerHTML = `
       <span class="status-dot ${installed ? 'online' : 'offline'}"></span>
       <span>${escapeHtml(emu.name)}</span>
-      <span class="emu-status-tag">${installed ? 'Instalado' : 'Não encontrado'}</span>
+      ${installed ? '' : '<span class="emu-status-tag">não instalado</span>'}
     `;
   } else {
     el.heroEmulator.innerHTML = `
       <span class="status-dot offline"></span>
-      <span>Sem emulador vinculado</span>
+      <span>Nenhum emulador para este console</span>
     `;
   }
 
   el.heroPlayBtn.disabled = false;
   el.heroOptionsBtn.disabled = false;
+  if (!activeModal) syncHudConfirmLabel(game);
+}
+
+// Atualiza só o rótulo do A no rodapé ("Jogar" ou "Abrir") sem redesenhar o HUD a cada passo do D-Pad
+function syncHudConfirmLabel(game) {
+  const label = el.hudBar.querySelector('[data-hud-action="confirm"] .hud-label');
+  if (label) label.textContent = game?.isApp ? 'Abrir' : 'Jogar';
 }
 
 function renderGameGrid() {
@@ -237,7 +242,7 @@ function renderGameGrid() {
         const res = await state.pickAndConfigureFolder(pid);
         if (res) {
           soundFX.play('confirm');
-          showToast(`Pasta configurada! ${res.count} ROM(s) encontradas.`, 'success');
+          showToast(res.count === 1 ? '1 jogo encontrado.' : `${res.count} jogos encontrados.`, 'success');
         }
       }, 'Erro ao configurar pasta')
     );
@@ -274,7 +279,6 @@ function renderGameGrid() {
           </div>
           <div class="game-card-info">
             <h3 class="game-card-title">${escapeHtml(game.title)}</h3>
-            <span class="game-card-sub">${escapeHtml(game.fileName)}</span>
           </div>
         </article>
       `;
@@ -328,8 +332,8 @@ function renderEmptyStateHtml() {
   if (state.searchQuery) {
     return `
       <div class="empty-card">
-        <h3>Nenhum título corresponde à busca</h3>
-        <p>Pressione B / Esc para limpar o filtro ou tente outro termo.</p>
+        <h3>Nada encontrado</h3>
+        <p>B limpa a busca.</p>
       </div>`;
   }
 
@@ -338,15 +342,15 @@ function renderEmptyStateHtml() {
     const cfg = state.platformConfigs[plat.id] || {};
     return `
       <div class="empty-card">
-        <h3>${escapeHtml(plat.name)} sem jogos</h3>
+        <h3>${escapeHtml(plat.name)}</h3>
         <p>${
           cfg.treeUri
             ? `Nenhum arquivo ${escapeHtml(state.getPlatformExtensions(plat.id).join(' '))} em <code>${escapeHtml(cfg.displayName || '')}</code>.`
-            : `Escolha a pasta onde ficam os jogos de ${escapeHtml(plat.short)}.`
+            : `Onde ficam seus jogos de ${escapeHtml(plat.short)}?`
         }</p>
         <div class="empty-actions">
           <button class="btn btn-primary" data-empty="pick" data-empty-primary="true" data-pid="${plat.id}">${cfg.treeUri ? 'Trocar pasta' : 'Escolher pasta'}</button>
-          <button class="btn btn-secondary" data-empty="consoles">Gerenciar consoles</button>
+          <button class="btn btn-secondary" data-empty="consoles">Consoles</button>
         </div>
       </div>`;
   }
@@ -355,20 +359,20 @@ function renderEmptyStateHtml() {
     return `
       <div class="empty-card">
         <h3>Adicione seus consoles</h3>
-        <p>Escolha só os consoles que você usa: cada um vira uma aba. Ou aponte a pasta raiz das ROMs e o RetroNexus reconhece as subpastas (psx, ps2, n64...).</p>
+        <p>Cada console vira uma aba. Se suas ROMs ficam numa pasta com subpastas tipo psx, ps2 e n64, escolha essa pasta e o resto é automático.</p>
         <div class="empty-actions">
           <button class="btn btn-primary" data-empty="add" data-empty-primary="true">Adicionar console</button>
-          <button class="btn btn-secondary" data-empty="auto">Configuração automática</button>
+          <button class="btn btn-secondary" data-empty="auto">Ler pasta ROMs</button>
         </div>
       </div>`;
   }
 
   return `
     <div class="empty-card">
-      <h3>Nenhum jogo nesta categoria</h3>
-      <p>Configure as pastas dos seus consoles para escanear os jogos.</p>
+      <h3>Nada por aqui ainda</h3>
+      <p>${state.activeTab === 'favorites' ? 'Aperte X num jogo e escolha Favoritar.' : state.activeTab === 'recent' ? 'Os jogos que você abrir aparecem aqui.' : 'Escolha as pastas dos seus consoles.'}</p>
       <div class="empty-actions">
-        <button class="btn btn-primary" data-empty="consoles" data-empty-primary="true">Gerenciar consoles</button>
+        <button class="btn btn-primary" data-empty="consoles" data-empty-primary="true">Consoles</button>
         <button class="btn btn-secondary" data-empty="add">Adicionar console</button>
       </div>
     </div>`;
@@ -412,19 +416,19 @@ function renderHud() {
   if (!activeModal) {
     hints = [
       { key: 'L1 / R1', label: 'Consoles', action: 'nextTab' },
-      { key: 'A', label: 'Jogar', action: 'confirm', accent: 'a' },
+      { key: 'A', label: state.getFocusedGame()?.isApp ? 'Abrir' : 'Jogar', action: 'confirm', accent: 'a' },
       { key: 'X', label: 'Opções', action: 'options', accent: 'x' },
       { key: 'Y', label: 'Buscar', action: 'search', accent: 'y' },
       { key: 'START', label: 'Menu', action: 'settings' }
     ];
   } else if (activeModal === 'search') {
     hints = [
-      { key: '↓', label: 'Ir aos Resultados', action: 'down' },
-      { key: 'B', label: 'Fechar Busca', action: 'back', accent: 'b' }
+      { key: '↓', label: 'Resultados', action: 'down' },
+      { key: 'B', label: 'Fechar', action: 'back', accent: 'b' }
     ];
   } else if (activeModal === 'settings') {
     hints = [
-      { key: 'L1 / R1', label: 'Trocar Aba', action: 'nextTab' },
+      { key: 'L1 / R1', label: 'Abas', action: 'nextTab' },
       { key: 'D-Pad', label: 'Navegar', action: null },
       { key: 'A', label: 'Selecionar', action: 'confirm', accent: 'a' },
       { key: 'B', label: 'Voltar', action: 'back', accent: 'b' }
@@ -501,9 +505,6 @@ function updateModalFocus(index, smooth = true) {
 }
 
 /**
- * Troca a opção de um <select> pelo controle (esquerda/direita ou A) e dispara 'change'.
- */
-/**
  * Move uma barra deslizante pelo controle. data-pad-step define o passo (padrão: 5% da faixa).
  * Dispara 'input' (prévia ao vivo) e 'change' (salvar).
  */
@@ -518,6 +519,7 @@ function nudgeRange(range, direction) {
   range.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
+// Troca a opção de um <select> pelo controle (◀ ▶ ou A) e dispara 'change'
 function cycleSelect(select, direction) {
   const count = select.options.length;
   if (count === 0) return;
@@ -563,20 +565,31 @@ function closeModal() {
 }
 
 // ---- Disparo de Jogo ----
+// Evita abrir o mesmo jogo duas vezes quando o A é apertado em sequência
+// (ou o toque duplo chega junto com o A do controle).
+let launchInFlight = false;
+
 async function handleLaunchGame(gameId) {
+  if (launchInFlight) return;
+  launchInFlight = true;
   try {
     soundFX.play('launch');
     const { game, emulator, result } = await state.launchGame(gameId);
     if (result.simulated) {
       openLaunchPreviewModal(game, emulator, result.payload);
     } else if (result.nativeResult?.usedFallback) {
-      showToast(`Activity de ${emulator.name} não encontrada: o emulador abriu sem o jogo. Revise a Activity do emulador.`, 'error');
-    } else {
-      showToast(`Iniciando ${game.title} via ${emulator.name}...`, 'success');
+      showToast(`${emulator.name} abriu, mas sem carregar o jogo. Confira a Activity nas configurações do emulador.`, 'error');
+    } else if (!game.isApp) {
+      showToast(`Abrindo ${game.title} no ${emulator.name}`, 'info');
     }
   } catch (err) {
     soundFX.play('error');
-    showToast(err.message || 'Falha ao iniciar o emulador.', 'error');
+    showToast(err.message || 'Não foi possível abrir o emulador.', 'error');
+  } finally {
+    // O Android leva um instante para trocar de app; segura novos disparos nesse meio-tempo
+    setTimeout(() => {
+      launchInFlight = false;
+    }, 800);
   }
 }
 
@@ -597,15 +610,15 @@ function openLaunchPreviewModal(game, emulator, payload) {
     <div class="modal-dialog modal-md">
       <header class="modal-header">
         <div>
-          <span class="modal-kicker">MODO SIMULAÇÃO PC · ANDROID INTENT</span>
-          <h2>Iniciando ${escapeHtml(game.title)}</h2>
+          <span class="modal-kicker">Prévia no navegador</span>
+          <h2>${escapeHtml(game.title)}</h2>
         </div>
         <button class="icon-close" data-close-modal="true">✕</button>
       </header>
       <div class="modal-body">
         <div class="intent-banner ${installed ? 'ok' : 'warn'}">
           <strong>${escapeHtml(emulator.name)}</strong> (${escapeHtml(emulator.packageName)})
-          <span>${installed ? 'Pacote detectado (simulado)' : 'Pacote não encontrado (simulado)'}</span>
+          <span>${installed ? 'marcado como instalado' : 'marcado como ausente'}</span>
         </div>
         <div class="intent-details">
           <div><label>Action</label><code>${escapeHtml(payload.action)}</code></div>
@@ -617,10 +630,10 @@ function openLaunchPreviewModal(game, emulator, payload) {
             <ul class="extras-list">${extrasHtml}</ul>
           </div>
         </div>
-        <p class="helper-text">No APK Android real compilado via Capacitor, o plugin nativo <code>EmulatorBridgePlugin.kt</code> dispara esta Intent diretamente para o emulador com <code>FLAG_GRANT_READ_URI_PERMISSION</code>.</p>
+        <p class="helper-text">No celular, esta é a Intent enviada ao emulador.</p>
       </div>
       <footer class="modal-footer">
-        <button class="btn btn-primary" data-nav-item="true" data-close-modal="true">Fechar [A / B]</button>
+        <button class="btn btn-primary" data-nav-item="true" data-close-modal="true">Fechar</button>
       </footer>
     </div>
   `;
@@ -657,35 +670,35 @@ function openContextModal(gameId, focusIndex = 0) {
       </header>
       <div class="modal-body context-list">
         <button class="context-item primary" data-nav-item="true" data-ctx="play">
-          <span>${game.isApp ? 'Abrir' : 'Jogar agora'}</span>
-          <small>${escapeHtml(game.isApp ? game.packageName : currentEmu?.name || 'Sem emulador')}</small>
+          <span>${game.isApp ? 'Abrir' : 'Jogar'}</span>
+          <small>${escapeHtml(game.isApp ? '' : currentEmu?.name || 'Sem emulador')}</small>
         </button>
         <button class="context-item" data-nav-item="true" data-ctx="favorite">
-          <span>${game.favorite ? '★ Remover dos Favoritos' : '☆ Adicionar aos Favoritos'}</span>
-          <small>${game.favorite ? 'Favoritado' : 'Opcional'}</small>
+          <span>${game.favorite ? 'Tirar dos favoritos' : 'Favoritar'}</span>
+          <small>${game.favorite ? '★' : '☆'}</small>
         </button>
         <button class="context-item" data-nav-item="true" data-ctx="edit">
-          <span>Editar Nome & Capa (Box Art)</span>
-          <small>Online / Local</small>
+          <span>Editar nome e capa</span>
+          <small></small>
         </button>
         ${
           game.isApp
             ? `
         <button class="context-item" data-nav-item="true" data-ctx="app-info">
-          <span>Informações do App</span>
-          <small>Desinstalar / Permissões</small>
+          <span>Informações do app</span>
+          <small>Desinstalar, permissões</small>
         </button>`
             : `
         <button class="context-item" data-nav-item="true" data-ctx="scrape">
-          <span>Baixar Capa Automaticamente</span>
-          <small>Libretro / API</small>
+          <span>Buscar capa</span>
+          <small>Libretro</small>
         </button>`
         }
 
         ${game.isApp ? '' : `<div class="context-field">
-          <label for="ctx-emu-select">Emulador para este jogo</label>
+          <label for="ctx-emu-select">Emulador deste jogo</label>
           <select id="ctx-emu-select" class="input" data-nav-item="true">
-            <option value="">Padrão da plataforma (${escapeHtml(state.resolveEmulatorForGame({ ...game, emulatorIdOverride: '' })?.name || 'Nenhum')})</option>
+            <option value="">Padrão do console (${escapeHtml(state.resolveEmulatorForGame({ ...game, emulatorIdOverride: '' })?.name || 'nenhum')})</option>
             ${allEmus
               .map(
                 (e) =>
@@ -699,7 +712,7 @@ function openContextModal(gameId, focusIndex = 0) {
           !game.isApp && currentEmu?.packageName?.includes('retroarch')
             ? `
             <div class="context-field">
-              <label for="ctx-core-input">Núcleo Libretro (.so) específico</label>
+              <label for="ctx-core-input">Núcleo do RetroArch</label>
               <input id="ctx-core-input" class="input" value="${escapeHtml(game.coreOverride || currentEmu.cores?.[game.platformId] || '')}" placeholder="ex: swanstation_libretro_android.so" />
             </div>
           `
@@ -707,22 +720,22 @@ function openContextModal(gameId, focusIndex = 0) {
         }
 
         <button class="context-item danger" data-nav-item="true" data-ctx="remove">
-          <span>${game.isApp ? 'Ocultar do Launcher' : 'Remover da Biblioteca'}</span>
-          <small>${game.isApp ? 'Não desinstala o app' : 'Não apaga a ROM'}</small>
+          <span>${game.isApp ? 'Ocultar' : 'Remover da biblioteca'}</span>
+          <small>${game.isApp ? 'O app continua instalado' : 'O arquivo não é apagado'}</small>
         </button>
       </div>
     </div>
   `;
 
   el.modalRoot.querySelector('#ctx-emu-select')?.addEventListener('change', async (e) => {
+    // Sem aviso aqui: com ◀ ▶ o controle passa por várias opções e cada uma geraria um toast
     await state.updateGame(game.id, { emulatorIdOverride: e.target.value });
-    showToast('Emulador do jogo atualizado.', 'success');
     openContextModal(game.id, modalFocusIndex);
   });
 
   el.modalRoot.querySelector('#ctx-core-input')?.addEventListener('change', async (e) => {
     await state.updateGame(game.id, { coreOverride: e.target.value.trim() });
-    showToast('Núcleo Libretro salvo para este jogo.', 'success');
+    showToast('Núcleo salvo.', 'success');
   });
 
   el.modalRoot.querySelectorAll('[data-ctx]').forEach((btn) => {
@@ -740,20 +753,20 @@ async function handleContextAction(action, gameId) {
   } else if (action === 'favorite') {
     const updated = await state.toggleFavorite(gameId);
     soundFX.play('confirm');
-    showToast(updated.favorite ? 'Adicionado aos Favoritos' : 'Removido dos Favoritos', 'info');
+    showToast(updated.favorite ? 'Nos favoritos' : 'Fora dos favoritos', 'info');
     openContextModal(gameId, modalFocusIndex);
   } else if (action === 'edit') {
     openEditGameModal(gameId);
   } else if (action === 'scrape') {
     await runTask(async () => {
-      showToast('Buscando capa online...', 'info');
+      showToast('Procurando capa…', 'info');
       const res = await state.scrapeGameArtwork(gameId);
       if (res) {
         soundFX.play('confirm');
-        showToast(`Capa aplicada via ${res.provider}!`, 'success');
+        showToast(`Capa encontrada (${res.provider}).`, 'success');
       } else {
         soundFX.play('error');
-        showToast('Nenhuma capa encontrada automaticamente. Tente editar manualmente.', 'error');
+        showToast('Não achei capa para esse nome. Dá para escolher uma em "Editar nome e capa".', 'error');
       }
     }, 'Erro ao buscar capa');
   } else if (action === 'app-info') {
@@ -762,11 +775,17 @@ async function handleContextAction(action, gameId) {
       showToast(err?.message || 'Não foi possível abrir as informações do app.', 'error');
       return null;
     });
-    if (opened === false) showToast('Simulação PC: no Android abre a tela "Informações do app".', 'info');
+    if (opened === false) showToast('No celular, isto abre a tela "Informações do app".', 'info');
   } else if (action === 'remove') {
+    const game = state.games.find((g) => g.id === gameId);
     await state.removeGame(gameId);
     soundFX.play('back');
-    showToast('Jogo removido da biblioteca (continuará oculto nos próximos escaneamentos).', 'info');
+    showToast(
+      game?.isApp
+        ? `${game.title} ocultado. Dá para mostrar de novo em Configurações › Sistema.`
+        : 'Removido. Ele não volta nos próximos escaneamentos (dá para restaurar em Consoles).',
+      'info'
+    );
     closeModal();
   }
 }
@@ -784,68 +803,73 @@ function openEditGameModal(gameId) {
     <div class="modal-dialog modal-md">
       <header class="modal-header">
         <div>
-          <span class="modal-kicker">METADADOS & BOX ART</span>
-          <h2>Editar Jogo</h2>
+          <span class="modal-kicker">${escapeHtml(state.getPlatform(game.platformId)?.name || '')}</span>
+          <h2>Editar</h2>
         </div>
-        <button class="icon-close" data-close-modal="true">✕</button>
+        <button class="icon-close" data-close-modal="true" aria-label="Fechar">✕</button>
       </header>
       <div class="modal-body form-grid">
         <div class="edit-cover-preview">
           <img id="edit-cover-img" src="${escapeHtml(state.getGameCover(game))}" alt="Capa" />
           <div class="edit-cover-actions">
-            <button type="button" class="btn btn-secondary" data-nav-item="true" id="btn-pick-local-cover">Imagem Local</button>
-            <button type="button" class="btn btn-secondary" data-nav-item="true" id="btn-fetch-online-cover">Buscar Online</button>
+            <button type="button" class="btn btn-secondary" data-nav-item="true" id="btn-pick-local-cover">Escolher imagem</button>
+            ${game.isApp ? '' : '<button type="button" class="btn btn-secondary" data-nav-item="true" id="btn-fetch-online-cover">Buscar na internet</button>'}
           </div>
         </div>
 
         <label class="field">
-          <span>Nome de Exibição</span>
+          <span>Nome</span>
           <input id="edit-game-title" class="input" value="${escapeHtml(game.title)}" />
         </label>
 
         <label class="field">
-          <span>URL da Capa (Box Art)</span>
-          <input id="edit-cover-url" class="input" value="${escapeHtml(art.coverUrl || '')}" placeholder="https://... ou imagem local" />
+          <span>Link da capa</span>
+          <input id="edit-cover-url" class="input" value="${escapeHtml(art.coverUrl || '')}" placeholder="https://…" />
         </label>
 
         <label class="field">
-          <span>URL do Plano de Fundo (Hero Banner)</span>
-          <input id="edit-hero-url" class="input" value="${escapeHtml(art.heroUrl || '')}" placeholder="Opcional (usa a capa se vazio)" />
+          <span>Link do fundo</span>
+          <input id="edit-hero-url" class="input" value="${escapeHtml(art.heroUrl || '')}" placeholder="Vazio = usa a capa" />
         </label>
 
         <div class="readonly-meta">
-          <span>Arquivo: <code>${escapeHtml(game.fileName)}</code></span>
-          <span>Caminho: <code>${escapeHtml(game.path || game.uri)}</code></span>
+          ${
+            game.isApp
+              ? `<span>Pacote: <code>${escapeHtml(game.packageName)}</code></span>`
+              : `<span>Arquivo: <code>${escapeHtml(game.fileName)}</code></span>
+                 <span>Caminho: <code>${escapeHtml(game.path || game.uri)}</code></span>`
+          }
         </div>
       </div>
       <footer class="modal-footer">
         <button class="btn btn-ghost" data-nav-item="true" data-close-modal="true">Cancelar</button>
-        <button class="btn btn-primary" data-nav-item="true" id="btn-save-game-meta">Salvar Alterações</button>
+        <button class="btn btn-primary" data-nav-item="true" id="btn-save-game-meta">Salvar</button>
       </footer>
     </div>
   `;
 
-  document.getElementById('btn-pick-local-cover')?.addEventListener('click', async () => {
-    const dataUrl = await nativeBridge.pickImageFile();
-    if (!dataUrl) return;
-    document.getElementById('edit-cover-url').value = dataUrl;
-    document.getElementById('edit-cover-img').src = dataUrl;
-    showToast('Imagem local carregada! Clique em Salvar.', 'success');
-  });
+  document.getElementById('btn-pick-local-cover')?.addEventListener('click', () =>
+    runTask(async () => {
+      const dataUrl = await nativeBridge.pickImageFile();
+      if (!dataUrl) return;
+      document.getElementById('edit-cover-url').value = dataUrl;
+      document.getElementById('edit-cover-img').src = dataUrl;
+    }, 'Erro ao abrir imagem')
+  );
 
   // Busca usa o título digitado, mas só preenche os campos: nada é salvo antes de "Salvar"
   document.getElementById('btn-fetch-online-cover')?.addEventListener('click', () =>
     runTask(async () => {
-      showToast('Buscando Box Art...', 'info');
+      showToast('Procurando capa…', 'info');
       const titleInput = document.getElementById('edit-game-title').value.trim() || game.title;
       const res = await state.findGameArtwork(game, titleInput);
       if (res) {
         document.getElementById('edit-cover-url').value = res.coverUrl;
         document.getElementById('edit-hero-url').value = res.heroUrl;
         document.getElementById('edit-cover-img').src = res.coverUrl;
-        showToast(`Capa encontrada via ${res.provider}! Clique em Salvar.`, 'success');
+        showToast(`Achei uma capa (${res.provider}). Salve para aplicar.`, 'success');
       } else {
-        showToast('Nenhuma capa encontrada para esse título.', 'error');
+        showToast('Nada encontrado com esse nome.', 'error');
       }
     }, 'Erro ao buscar capa')
   );
@@ -867,7 +891,7 @@ function openEditGameModal(gameId) {
       }
     }
     soundFX.play('confirm');
-    showToast('Metadados salvos com sucesso!', 'success');
+    showToast('Salvo.', 'success');
     closeModal();
   });
 
@@ -876,29 +900,45 @@ function openEditGameModal(gameId) {
 }
 
 // ---- Painel de Configurações & Gerenciador de Emuladores (Start / Select) ----
+const SETTINGS_TABS = [
+  ['emulators', 'Emuladores'],
+  ['folders', 'Consoles'],
+  ['scraper', 'Capas'],
+  ['visual', 'Visual'],
+  ['system', 'Sistema']
+];
+
 function openSettingsModal(initialTab = settingsTab) {
+  const alreadyOpen = activeModal === 'settings' && document.getElementById('settings-content');
   activeModal = 'settings';
   settingsTab = initialTab;
   modalFocusIndex = 0;
+
+  // Trocar de aba com o painel já aberto só troca o conteúdo: recriar o modal inteiro
+  // repetia a animação de entrada e o fundo piscava a cada L1/R1.
+  if (alreadyOpen) {
+    el.modalRoot.querySelectorAll('[data-stab]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.stab === settingsTab);
+    });
+    document.getElementById('settings-content').scrollTop = 0;
+    renderSettingsTabContent();
+    focusModalItem(`[data-stab="${settingsTab}"]`);
+    return;
+  }
 
   el.modalRoot.classList.remove('hidden');
   el.modalRoot.innerHTML = `
     <div class="modal-backdrop" data-close-modal="true"></div>
     <div class="modal-dialog modal-lg">
       <header class="modal-header">
-        <div>
-          <span class="modal-kicker">PAINEL DE CONTROLE · RETRONEXUS</span>
-          <h2>Configurações & Emuladores</h2>
-        </div>
-        <button class="icon-close" data-close-modal="true">✕</button>
+        <h2>Configurações</h2>
+        <button class="icon-close" data-close-modal="true" aria-label="Fechar">✕</button>
       </header>
 
       <nav class="settings-tabs">
-        <button class="settings-tab ${settingsTab === 'emulators' ? 'active' : ''}" data-stab="emulators">Emuladores</button>
-        <button class="settings-tab ${settingsTab === 'folders' ? 'active' : ''}" data-stab="folders">Consoles</button>
-        <button class="settings-tab ${settingsTab === 'scraper' ? 'active' : ''}" data-stab="scraper">Capas & APIs</button>
-        <button class="settings-tab ${settingsTab === 'visual' ? 'active' : ''}" data-stab="visual">Visual</button>
-        <button class="settings-tab ${settingsTab === 'system' ? 'active' : ''}" data-stab="system">Sistema</button>
+        ${SETTINGS_TABS.map(
+          ([id, label]) => `<button class="settings-tab ${settingsTab === id ? 'active' : ''}" data-stab="${id}">${label}</button>`
+        ).join('')}
       </nav>
 
       <div class="modal-body settings-body" id="settings-content"></div>
@@ -907,13 +947,14 @@ function openSettingsModal(initialTab = settingsTab) {
 
   el.modalRoot.querySelectorAll('[data-stab]').forEach((btn) => {
     btn.addEventListener('click', () => {
+      if (btn.dataset.stab === settingsTab) return;
       soundFX.play('tab');
       openSettingsModal(btn.dataset.stab);
     });
   });
 
   renderSettingsTabContent();
-  updateModalFocus(0, false);
+  focusModalItem(`[data-stab="${settingsTab}"]`);
   renderHud();
 }
 
@@ -927,12 +968,12 @@ function renderSettingsTabContent() {
     container.innerHTML = `
       <div class="section-toolbar">
         <div>
-          <strong>${state.emulators.length} emuladores configurados</strong>
-          <small class="muted">${isNative ? 'Status verificado via Android PackageManager' : 'Modo PC: clique no selo de status para simular instalado/ausente'}</small>
+          <strong>${state.emulators.filter((e) => state.isPackageInstalled(e.packageName)).length} de ${state.emulators.length} instalados</strong>
+          <small class="muted">${isNative ? 'Instalou um emulador agora? Toque em Verificar.' : 'No navegador, toque no selo para marcar como instalado ou não.'}</small>
         </div>
         <div class="toolbar-actions">
-          <button class="btn btn-secondary" data-nav-item="true" id="btn-refresh-pkgs">Revalidar</button>
-          <button class="btn btn-primary" data-nav-item="true" id="btn-add-emu">＋ Adicionar Novo Emulador</button>
+          <button class="btn btn-secondary" data-nav-item="true" id="btn-refresh-pkgs">Verificar</button>
+          <button class="btn btn-primary" data-nav-item="true" id="btn-add-emu">+ Novo emulador</button>
         </div>
       </div>
 
@@ -948,14 +989,14 @@ function renderSettingsTabContent() {
                 <div class="emu-row-main">
                   <div class="emu-row-title">
                     <strong>${escapeHtml(emu.name)}</strong>
-                    ${emu.isCustom ? '<span class="pill pill-custom">Manual</span>' : ''}
+                    ${emu.isCustom ? '<span class="pill pill-custom">Seu</span>' : ''}
                     <button
                       type="button"
                       class="status-pill ${installed ? 'installed' : 'missing'}"
                       data-toggle-mock="${escapeHtml(emu.packageName)}"
-                      title="${isNative ? 'Status real no Android' : 'Clique para alternar simulação'}"
+                      ${isNative ? 'tabindex="-1"' : 'title="Alternar"'}
                     >
-                      ${installed ? '● Instalado' : '○ Não encontrado'}
+                      ${installed ? 'Instalado' : 'Não instalado'}
                     </button>
                   </div>
                   <div class="emu-row-meta">
@@ -975,20 +1016,25 @@ function renderSettingsTabContent() {
     `;
 
     container.querySelector('#btn-add-emu')?.addEventListener('click', () => openEmulatorFormModal(null));
-    container.querySelector('#btn-refresh-pkgs')?.addEventListener('click', async () => {
-      await state.refreshInstalledStatus();
-      soundFX.play('confirm');
-      showToast('Status de pacotes atualizado.', 'success');
-      renderSettingsTabContent();
-    });
+    container.querySelector('#btn-refresh-pkgs')?.addEventListener('click', () =>
+      runTask(async () => {
+        await state.refreshInstalledStatus();
+        soundFX.play('confirm');
+        renderSettingsTabContent();
+        focusModalItem('#btn-refresh-pkgs');
+      }, 'Erro ao verificar emuladores')
+    );
     container.querySelectorAll('[data-edit-emu]').forEach((b) =>
       b.addEventListener('click', () => openEmulatorFormModal(b.dataset.editEmu))
     );
     container.querySelectorAll('[data-del-emu]').forEach((b) =>
-      b.addEventListener('click', async () => {
-        await state.deleteEmulator(b.dataset.delEmu);
-        showToast('Emulador removido.', 'info');
-        renderSettingsTabContent();
+      b.addEventListener('click', () => {
+        if (!armButton(b, 'Confirmar')) return;
+        runTask(async () => {
+          await state.deleteEmulator(b.dataset.delEmu);
+          showToast('Emulador excluído.', 'info');
+          renderSettingsTabContent();
+        }, 'Erro ao excluir emulador');
       })
     );
     container.querySelectorAll('[data-toggle-mock]').forEach((b) =>
@@ -1004,17 +1050,17 @@ function renderSettingsTabContent() {
       <div class="section-toolbar">
         <div>
           <strong>Seus consoles</strong>
-          <small class="muted">Cada console adicionado vira uma aba. Defina a pasta e o emulador padrão de cada um.</small>
+          <small class="muted">Cada console vira uma aba na tela inicial.</small>
         </div>
         <div class="toolbar-actions">
-          <button class="btn btn-primary" data-nav-item="true" id="btn-add-platform">+ Adicionar console</button>
-          <button class="btn btn-secondary" data-nav-item="true" id="btn-auto-setup" title="Escolha a pasta ROMs/ e cada subpasta (psx, snes, n3ds...) vira uma plataforma">Configuração Automática</button>
+          <button class="btn btn-primary" data-nav-item="true" id="btn-add-platform">+ Console</button>
+          <button class="btn btn-secondary" data-nav-item="true" id="btn-auto-setup" title="Escolha a pasta ROMs e cada subpasta (psx, snes, n3ds…) vira um console">Ler pasta ROMs</button>
           <button class="btn btn-secondary" data-nav-item="true" id="btn-scan-all">Escanear tudo</button>
         </div>
       </div>
 
       <div class="folder-list">
-        ${state.getEnabledPlatforms().length === 0 ? '<p class="muted folder-empty">Nenhum console adicionado ainda. Use "Adicionar console" ou a Configuração Automática.</p>' : ''}
+        ${state.getEnabledPlatforms().length === 0 ? '<p class="muted folder-empty">Nenhum console ainda. Adicione um por um ou aponte a pasta ROMs e deixe o app reconhecer as subpastas.</p>' : ''}
         ${state.getEnabledPlatforms()
           .map((plat, platIdx, enabledList) => {
             const cfg = state.platformConfigs[plat.id] || {};
@@ -1026,15 +1072,15 @@ function renderSettingsTabContent() {
                 <div class="folder-head">
                   <span class="plat-chip">${escapeHtml(plat.short)}</span>
                   <div class="folder-title">
-                    <strong>${escapeHtml(plat.name)}${plat.custom ? ' <span class="pill pill-custom">Personalizado</span>' : ''}</strong>
-                    <small>${count} jogo(s) • Pasta: <code>${escapeHtml(cfg.displayName || 'Não definida')}</code></small>
+                    <strong>${escapeHtml(plat.name)}</strong>
+                    <small>${count === 1 ? '1 jogo' : `${count} jogos`} · ${cfg.displayName ? `<code>${escapeHtml(cfg.displayName)}</code>` : 'sem pasta'}</small>
                   </div>
                   <div class="folder-btns">
                     <button class="btn btn-sm btn-secondary" data-nav-item="true" data-pick-folder="${plat.id}">Pasta</button>
                     <button class="btn btn-sm btn-primary" data-nav-item="true" data-scan-plat="${plat.id}" ${cfg.treeUri ? '' : 'disabled'}>Escanear</button>
                     ${
                       cfg.excludedIds?.length
-                        ? `<button class="btn btn-sm btn-ghost" data-nav-item="true" data-restore-plat="${plat.id}" title="Voltar a exibir jogos removidos">${cfg.excludedIds.length} oculto(s)</button>`
+                        ? `<button class="btn btn-sm btn-ghost" data-nav-item="true" data-restore-plat="${plat.id}" title="Mostrar de novo os jogos removidos">Restaurar ${cfg.excludedIds.length}</button>`
                         : ''
                     }
                     <button class="btn btn-sm btn-ghost" data-nav-item="true" data-move-plat="${plat.id}" data-dir="-1" title="Mover a aba para a esquerda" ${platIdx === 0 ? 'disabled' : ''}>◀</button>
@@ -1044,9 +1090,9 @@ function renderSettingsTabContent() {
                 </div>
                 <div class="folder-controls">
                   <label>
-                    <span>Emulador Padrão</span>
+                    <span>Emulador</span>
                     <select class="input input-sm" data-default-emu="${plat.id}">
-                      <option value="">Automático (primeiro instalado)</option>
+                      <option value="">Automático (o primeiro instalado)</option>
                       ${emus
                         .map(
                           (e) =>
@@ -1069,10 +1115,10 @@ function renderSettingsTabContent() {
 
     container.querySelector('#btn-scan-all')?.addEventListener('click', () =>
       runTask(async () => {
-        showToast('Escaneando todas as pastas configuradas...', 'info');
+        showToast('Escaneando…', 'info');
         const { total, errors } = await state.scanAllConfiguredPlatforms();
         soundFX.play(errors.length ? 'error' : 'confirm');
-        showToast(`Escaneamento concluído: ${total} ROMs catalogadas.`, 'success');
+        showToast(`${total} jogos na biblioteca.`, 'success');
         for (const e of errors) showToast(`${e.platformId.toUpperCase()}: ${e.message}`, 'error');
         renderSettingsTabContent();
       }, 'Erro ao escanear')
@@ -1098,23 +1144,11 @@ function renderSettingsTabContent() {
       btn.addEventListener('click', () => {
         const pid = btn.dataset.removePlat;
         const plat = state.getPlatform(pid);
-        // Confirmação em dois toques: o 1º arma o botão, o 2º remove
-        if (btn.dataset.armed !== 'true') {
-          btn.dataset.armed = 'true';
-          btn.textContent = `Remover ${plat?.short}? Confirmar`;
-          soundFX.play('error');
-          setTimeout(() => {
-            if (btn.isConnected && btn.dataset.armed === 'true') {
-              btn.dataset.armed = '';
-              btn.textContent = 'Remover';
-            }
-          }, 4000);
-          return;
-        }
+        if (!armButton(btn, `Remover ${plat?.short}?`)) return;
         runTask(async () => {
           await state.removePlatform(pid);
           soundFX.play('back');
-          showToast(`${plat?.short} removido das abas. Os arquivos no aparelho não foram apagados.`, 'info');
+          showToast(`${plat?.short} saiu das abas. Nenhum arquivo foi apagado.`, 'info');
           renderSettingsTabContent();
           focusModalItem('#btn-add-platform');
         }, 'Erro ao remover console');
@@ -1128,7 +1162,7 @@ function renderSettingsTabContent() {
           const res = await state.pickAndConfigureFolder(pid);
           if (res) {
             soundFX.play('confirm');
-            showToast(`Pasta configurada! ${res.count} ROM(s) encontradas.`, 'success');
+            showToast(res.count === 1 ? '1 jogo encontrado.' : `${res.count} jogos encontrados.`, 'success');
             renderSettingsTabContent();
           }
         }, 'Erro ao configurar pasta')
@@ -1141,7 +1175,7 @@ function renderSettingsTabContent() {
           const pid = btn.dataset.scanPlat;
           const count = await state.scanPlatform(pid);
           soundFX.play('confirm');
-          showToast(`${count} ROM(s) escaneadas para ${state.getPlatform(pid)?.short}.`, 'success');
+          showToast(`${state.getPlatform(pid)?.short}: ${count} jogos.`, 'success');
           renderSettingsTabContent();
         }, 'Erro ao escanear')
       )
@@ -1154,7 +1188,7 @@ function renderSettingsTabContent() {
           state.restoreRemovedGames(pid);
           const count = await state.scanPlatform(pid);
           soundFX.play('confirm');
-          showToast(`Jogos ocultos restaurados. ${count} ROM(s) em ${state.getPlatform(pid)?.short}.`, 'success');
+          showToast(`Restaurados. ${state.getPlatform(pid)?.short} tem ${count} jogos.`, 'success');
           renderSettingsTabContent();
         }, 'Erro ao restaurar jogos')
       )
@@ -1163,7 +1197,7 @@ function renderSettingsTabContent() {
     container.querySelectorAll('[data-default-emu]').forEach((sel) =>
       sel.addEventListener('change', (e) => {
         state.updatePlatformConfig(sel.dataset.defaultEmu, { defaultEmulatorId: e.target.value });
-        showToast('Emulador padrão salvo.', 'success');
+        
       })
     );
 
@@ -1175,7 +1209,7 @@ function renderSettingsTabContent() {
           .filter(Boolean)
           .map((s) => (s.startsWith('.') ? s : `.${s}`));
         state.updatePlatformConfig(inp.dataset.platExts, { extensions: list });
-        showToast('Extensões atualizadas.', 'success');
+        showToast('Extensões salvas. Escaneie de novo para aplicar.', 'info');
       })
     );
   } else if (settingsTab === 'scraper') {
@@ -1183,10 +1217,10 @@ function renderSettingsTabContent() {
     container.innerHTML = `
       <div class="section-toolbar">
         <div>
-          <strong>Download de Capas (Box Art & Hero Banner)</strong>
-          <small class="muted">Usa Libretro Thumbnails (gratuito) + suporte pronto para ScreenScraper e TheGamesDB.</small>
+          <strong>Capas</strong>
+          <small class="muted">Vêm do Libretro Thumbnails, sem conta. ScreenScraper e TheGamesDB são opcionais.</small>
         </div>
-        <button class="btn btn-primary" data-nav-item="true" id="btn-scrape-all">Baixar Capas Faltantes</button>
+        <button class="btn btn-primary" data-nav-item="true" id="btn-scrape-all">Baixar capas que faltam</button>
       </div>
 
       <div id="scrape-progress" class="scrape-progress hidden"></div>
@@ -1194,10 +1228,10 @@ function renderSettingsTabContent() {
       <div class="form-grid">
         <label class="toggle-row" data-nav-item="true">
           <input type="checkbox" id="set-libretro" ${s.autoFetchLibretroCovers ? 'checked' : ''} />
-          <span>Usar <strong>Libretro Thumbnails CDN</strong> automaticamente (sem necessidade de chave API)</span>
+          <span>Buscar capas no Libretro Thumbnails</span>
         </label>
 
-        <div class="form-section-title">ScreenScraper API v2 (Opcional)</div>
+        <div class="form-section-title">ScreenScraper</div>
         <div class="two-col">
           <label class="field"><span>Dev ID</span><input id="set-ss-devid" class="input" value="${escapeHtml(s.screenscraperDevId)}" /></label>
           <label class="field"><span>Dev Password</span><input id="set-ss-devpass" type="password" class="input" value="${escapeHtml(s.screenscraperDevPassword)}" /></label>
@@ -1205,14 +1239,14 @@ function renderSettingsTabContent() {
           <label class="field"><span>Senha (sspassword)</span><input id="set-ss-pass" type="password" class="input" value="${escapeHtml(s.screenscraperPassword)}" /></label>
         </div>
 
-        <div class="form-section-title">TheGamesDB API v1 (Opcional)</div>
+        <div class="form-section-title">TheGamesDB</div>
         <label class="field">
           <span>API Key</span>
-          <input id="set-tgdb-key" class="input" value="${escapeHtml(s.tgdbApiKey)}" placeholder="Cole sua Public API Key do TheGamesDB" />
+          <input id="set-tgdb-key" class="input" value="${escapeHtml(s.tgdbApiKey)}" placeholder="Chave pública da API" />
         </label>
 
         <div>
-          <button class="btn btn-primary" data-nav-item="true" id="btn-save-scraper">Salvar Credenciais</button>
+          <button class="btn btn-primary" data-nav-item="true" id="btn-save-scraper">Salvar</button>
         </div>
       </div>
     `;
@@ -1227,19 +1261,18 @@ function renderSettingsTabContent() {
         tgdbApiKey: container.querySelector('#set-tgdb-key').value.trim()
       });
       soundFX.play('confirm');
-      showToast('Configurações de Scraper salvas.', 'success');
+      showToast('Salvo.', 'success');
     });
 
     container.querySelector('#btn-scrape-all')?.addEventListener('click', () =>
       runTask(async () => {
         const bar = container.querySelector('#scrape-progress');
         bar.classList.remove('hidden');
-        bar.textContent = 'Iniciando busca de capas...';
+        bar.textContent = 'Começando…';
         const { total, found } = await state.scrapeMissingArtwork((cur, max, title) => {
-          bar.textContent = `Buscando (${cur}/${max}): ${title}...`;
+          bar.textContent = `${cur}/${max} · ${title}`;
         });
-        bar.textContent = `Concluído! ${found} de ${total} capa(s) baixada(s).`;
-        showToast(`${found} capa(s) atualizada(s)!`, 'success');
+        bar.textContent = total ? `Pronto: ${found} de ${total} capas encontradas.` : 'Todos os jogos já têm capa.';
       }, 'Erro ao baixar capas')
     );
   } else if (settingsTab === 'visual') {
@@ -1277,7 +1310,7 @@ function renderSettingsTabContent() {
           <div class="slider-head"><span>Escurecer</span><output id="out-wp-dim">${levels.dim}%</output></div>
           <input type="range" class="slider" id="set-wp-dim" min="0" max="100" step="1" data-pad-step="5" value="${levels.dim}" aria-label="Escurecimento do papel de parede" />
         </div>
-        <p class="helper-text">Arraste as barras ou, no controle, foque nelas e use ◀ ▶. O fundo muda na hora.</p>
+        <p class="helper-text">No controle, use ◀ ▶ sobre a barra.</p>
       </div>
     `;
 
@@ -1315,7 +1348,7 @@ function renderSettingsTabContent() {
         await state.setCustomWallpaper(dataUrl);
         applyAppearance();
         soundFX.play('confirm');
-        showToast('Papel de parede aplicado.', 'success');
+        
         renderSettingsTabContent();
       }, 'Erro ao carregar imagem')
     );
@@ -1323,7 +1356,7 @@ function renderSettingsTabContent() {
       runTask(async () => {
         await state.clearCustomWallpaper();
         applyAppearance();
-        showToast('Papel de parede removido. Voltou para a arte do jogo.', 'info');
+        
         renderSettingsTabContent();
       }, 'Erro ao remover imagem')
     );
@@ -1337,32 +1370,32 @@ function renderSettingsTabContent() {
       <div class="form-grid">
         <label class="toggle-row" data-nav-item="true">
           <input type="checkbox" id="set-sound" ${s.soundEnabled ? 'checked' : ''} />
-          <span>Efeitos sonoros de navegação estilo console</span>
+          <span>Sons de navegação</span>
         </label>
 
         <label class="toggle-row" data-nav-item="true">
           <input type="checkbox" id="set-android-apps" ${s.showAndroidApps !== false ? 'checked' : ''} />
-          <span>Mostrar <strong>Jogos Android</strong> e <strong>Apps</strong> instalados (modo tela inicial)</span>
+          <span>Mostrar jogos e apps do Android</span>
         </label>
 
         ${
           hiddenAppsCount > 0
-            ? `<div><button class="btn btn-secondary" data-nav-item="true" id="btn-restore-apps">Mostrar ${hiddenAppsCount} app(s) oculto(s)</button></div>`
+            ? `<div><button class="btn btn-secondary" data-nav-item="true" id="btn-restore-apps">Mostrar ${hiddenAppsCount === 1 ? '1 app oculto' : `${hiddenAppsCount} apps ocultos`}</button></div>`
             : ''
         }
 
         <label class="toggle-row" data-nav-item="true">
           <input type="checkbox" id="set-vpad" ${s.virtualPadEnabled ? 'checked' : ''} />
-          <span>Exibir controle virtual flutuante (D-Pad + ABXY) na tela touch</span>
+          <span>Controle na tela (para jogar sem controle físico)</span>
         </label>
 
-        <div class="form-section-title">Dados & Backup</div>
+        <div class="form-section-title">Dados</div>
         <div class="system-actions">
-          <button class="btn btn-secondary" data-nav-item="true" id="btn-seed-demo">Carregar Biblioteca Demo</button>
-          <button class="btn btn-secondary" data-nav-item="true" id="btn-reset-presets">Restaurar Presets de Emuladores</button>
-          <button class="btn btn-secondary" data-nav-item="true" id="btn-export-backup">⬇ Exportar Backup JSON</button>
-          <button class="btn btn-secondary" data-nav-item="true" id="btn-import-backup">⬆ Importar Backup JSON</button>
-          <button class="btn btn-danger" data-nav-item="true" id="btn-clear-all">Limpar Todos os Dados</button>
+          <button class="btn btn-secondary" data-nav-item="true" id="btn-export-backup">Salvar backup</button>
+          <button class="btn btn-secondary" data-nav-item="true" id="btn-import-backup">Restaurar backup</button>
+          <button class="btn btn-secondary" data-nav-item="true" id="btn-reset-presets">Restaurar emuladores padrão</button>
+          ${nativeBridge.isNative() ? '' : '<button class="btn btn-secondary" data-nav-item="true" id="btn-seed-demo">Carregar exemplo</button>'}
+          <button class="btn btn-danger" data-nav-item="true" id="btn-clear-all">Apagar tudo</button>
         </div>
       </div>
     `;
@@ -1376,7 +1409,6 @@ function renderSettingsTabContent() {
       const enabled = e.target.checked;
       runTask(async () => {
         await state.setShowAndroidApps(enabled);
-        showToast(enabled ? 'Apps Android exibidos.' : 'Apps Android ocultados.', 'success');
       }, 'Erro ao carregar apps');
     });
 
@@ -1385,7 +1417,6 @@ function renderSettingsTabContent() {
         state.restoreRemovedGames('androidgames');
         state.restoreRemovedGames('androidapps');
         await state.syncAndroidApps();
-        showToast('Apps ocultos restaurados.', 'success');
         renderSettingsTabContent();
       }, 'Erro ao restaurar apps')
     );
@@ -1398,13 +1429,17 @@ function renderSettingsTabContent() {
     container.querySelector('#btn-seed-demo')?.addEventListener('click', async () => {
       await state.seedDemoLibrary();
       soundFX.play('confirm');
-      showToast('Biblioteca demo carregada!', 'success');
+      showToast('Biblioteca de exemplo carregada.', 'success');
     });
 
-    container.querySelector('#btn-reset-presets')?.addEventListener('click', async () => {
-      await state.resetEmulatorPresets();
-      soundFX.play('confirm');
-      showToast('Presets de emuladores restaurados.', 'success');
+    container.querySelector('#btn-reset-presets')?.addEventListener('click', (e) => {
+      if (!armButton(e.currentTarget, 'Desfaz suas edições nos padrão. Confirmar?')) return;
+      runTask(async () => {
+        await state.resetEmulatorPresets();
+        soundFX.play('confirm');
+        showToast('Emuladores padrão restaurados.', 'success');
+        renderSettingsTabContent();
+      }, 'Erro ao restaurar emuladores');
     });
 
     container.querySelector('#btn-export-backup')?.addEventListener('click', () =>
@@ -1412,7 +1447,7 @@ function renderSettingsTabContent() {
         const data = await storageService.exportBackup();
         const fileName = `retronexus-backup-${new Date().toISOString().slice(0, 10)}.json`;
         const saved = await nativeBridge.saveTextFile(fileName, JSON.stringify(data, null, 2), 'application/json');
-        if (saved) showToast('Backup exportado!', 'success');
+        if (saved) showToast('Backup salvo.', 'success');
       }, 'Erro ao exportar backup')
     );
 
@@ -1423,28 +1458,57 @@ function renderSettingsTabContent() {
       input.onchange = async () => {
         const file = input.files?.[0];
         if (!file) return;
+        let parsed;
         try {
-          const parsed = JSON.parse(await file.text());
+          parsed = JSON.parse(await file.text());
+        } catch {
+          showToast('Esse arquivo não é um backup do RetroNexus.', 'error');
+          return;
+        }
+        runTask(async () => {
           await storageService.importBackup(parsed);
           await state.init();
-          showToast('Backup restaurado com sucesso!', 'success');
+          soundFX.setEnabled(state.settings.soundEnabled !== false);
+          el.virtualPad.classList.toggle('hidden', !state.settings.virtualPadEnabled);
+          applyAppearance();
+          showToast('Backup restaurado.', 'success');
           renderSettingsTabContent();
-        } catch {
-          showToast('Arquivo de backup inválido.', 'error');
-        }
+        }, 'Erro ao restaurar backup');
       };
       input.click();
     });
 
-    container.querySelector('#btn-clear-all')?.addEventListener('click', async () => {
-      if (!window.confirm('Apagar biblioteca, capas e configurações salvas?')) return;
-      await storageService.clearAll();
-      window.location.reload();
+    // Não usa window.confirm: o diálogo do sistema não é navegável pelo controle
+    container.querySelector('#btn-clear-all')?.addEventListener('click', (e) => {
+      if (!armButton(e.currentTarget, 'Apagar biblioteca, capas e ajustes?')) return;
+      runTask(async () => {
+        await storageService.clearAll();
+        window.location.reload();
+      }, 'Erro ao apagar dados');
     });
   }
 
   // Re-render preserva a posição do foco do controle
   updateModalFocus(modalFocusIndex, false);
+}
+
+// Confirmação em dois toques para ações destrutivas (funciona igual no toque e no controle,
+// ao contrário do window.confirm). Retorna true só no segundo toque.
+function armButton(btn, armedLabel) {
+  if (btn.dataset.armed === 'true') return true;
+  const original = btn.textContent;
+  btn.dataset.armed = 'true';
+  btn.textContent = armedLabel;
+  btn.classList.add('armed');
+  soundFX.play('error');
+  setTimeout(() => {
+    if (btn.isConnected && btn.dataset.armed === 'true') {
+      btn.dataset.armed = '';
+      btn.textContent = original;
+      btn.classList.remove('armed');
+    }
+  }, 4000);
+  return false;
 }
 
 // Coloca o foco do controle no primeiro elemento que casar com um dos seletores
@@ -1502,16 +1566,15 @@ function openAddPlatformModal({ fromSettings = activeModal === 'settings' } = {}
     <div class="modal-dialog modal-md">
       <header class="modal-header">
         <div>
-          <span class="modal-kicker">Biblioteca</span>
           <h2>Adicionar console</h2>
         </div>
-        <button class="icon-close" data-close-modal="true">✕</button>
+        <button class="icon-close" data-close-modal="true" aria-label="Fechar">✕</button>
       </header>
       <div class="modal-body">
-        ${available.length ? groupsHtml : '<p class="muted">Todos os consoles do catálogo já foram adicionados.</p>'}
+        ${available.length ? groupsHtml : '<p class="muted">Você já adicionou todos os consoles da lista.</p>'}
 
         <div class="add-plat-custom">
-          <span class="add-plat-maker">Não está na lista? Crie um console</span>
+          <span class="add-plat-maker">Outro console</span>
           <div class="form-grid">
             <div class="two-col">
               <label class="field"><span>Nome</span><input class="input" id="cp-name" placeholder="PlayStation 3" maxlength="40" /></label>
@@ -1557,13 +1620,13 @@ function finishAddPlatform(platformId) {
   const plat = state.getPlatform(platformId);
   if (addPlatformFromSettings) {
     openSettingsModal('folders');
-    showToast(`${plat?.short} adicionado. Escolha a pasta dele abaixo.`, 'success');
+    showToast(`${plat?.short} adicionado. Agora escolha a pasta dele.`, 'success');
     return;
   }
   activeModal = null;
   closeModal();
   state.setActiveTab(platformId);
-  showToast(`${plat?.short} adicionado. Escolha a pasta para escanear os jogos.`, 'success');
+  
 }
 
 // ---- Configuração Automática (pasta ROMs/ raiz) ----
@@ -1574,16 +1637,16 @@ function handleAutoSetup() {
     if (res.matched.length === 0) {
       soundFX.play('error');
       showToast(
-        `Nenhuma subpasta reconhecida em "${res.root.displayName}". Use nomes como psx, ps2, psp, snes, n64, gba, nds, n3ds, switch.`,
+        `Nenhuma subpasta reconhecida em "${res.root.displayName}". Os nomes esperados são psx, ps2, psp, snes, n64, gba, nds, 3ds, switch etc.`,
         'error'
       );
       return;
     }
     soundFX.play('confirm');
     const names = res.matched.map((pid) => state.getPlatform(pid)?.short || pid).join(', ');
-    showToast(`${res.matched.length} plataforma(s) configurada(s): ${names}. ${res.total} ROM(s) encontradas.`, 'success');
+    showToast(`${names}: ${res.total} jogos encontrados.`, 'success');
     if (res.ignored.length) {
-      showToast(`Pastas ignoradas (nome não reconhecido): ${res.ignored.join(', ')}`, 'info');
+      showToast(`Ignoradas: ${res.ignored.join(', ')}`, 'info');
     }
     for (const e of res.errors) showToast(`${e.platformId.toUpperCase()}: ${e.message}`, 'error');
     if (activeModal === 'settings') renderSettingsTabContent();
@@ -1628,8 +1691,8 @@ function openEmulatorFormModal(emulatorId) {
     <div class="modal-dialog modal-lg">
       <header class="modal-header">
         <div>
-          <span class="modal-kicker">GERENCIADOR DE INTENTS ANDROID</span>
-          <h2>${existing ? `Editar Emulador: ${escapeHtml(emu.name)}` : 'Adicionar Novo Emulador'}</h2>
+          <span class="modal-kicker">${existing ? 'Editar emulador' : 'Novo emulador'}</span>
+          <h2>${existing ? escapeHtml(emu.name) : 'Sem nome'}</h2>
         </div>
         <button class="icon-close" data-close-modal="true">✕</button>
       </header>
@@ -1637,22 +1700,22 @@ function openEmulatorFormModal(emulatorId) {
       <form id="emulator-form" class="modal-body form-grid">
         <div class="two-col">
           <label class="field">
-            <span>Nome de Exibição *</span>
+            <span>Nome</span>
             <input name="name" class="input" required value="${escapeHtml(emu.name)}" placeholder="ex: PPSSPP Custom" />
           </label>
           <label class="field">
-            <span>Package Name (Android) *</span>
+            <span>Pacote</span>
             <input name="packageName" class="input" required value="${escapeHtml(emu.packageName)}" placeholder="ex: org.ppsspp.ppsspp" />
           </label>
         </div>
 
         <div class="two-col">
           <label class="field">
-            <span>Activity Principal (opcional — fallback para getLaunchIntentForPackage)</span>
+            <span>Activity (vazio = abre o app normalmente)</span>
             <input name="activity" class="input" value="${escapeHtml(emu.activity)}" placeholder="ex: org.ppsspp.ppsspp.PpssppActivity" />
           </label>
           <label class="field">
-            <span>Intent Action</span>
+            <span>Action</span>
             <select name="action" class="input">
               <option value="android.intent.action.VIEW" ${emu.action === 'android.intent.action.VIEW' ? 'selected' : ''}>android.intent.action.VIEW</option>
               <option value="android.intent.action.MAIN" ${emu.action === 'android.intent.action.MAIN' ? 'selected' : ''}>android.intent.action.MAIN</option>
@@ -1662,34 +1725,34 @@ function openEmulatorFormModal(emulatorId) {
 
         <div class="two-col">
           <label class="field">
-            <span>Intent Category (opcional)</span>
+            <span>Category</span>
             <input name="category" class="input" value="${escapeHtml(emu.category || '')}" placeholder="ex: android.intent.category.DEFAULT" />
           </label>
           <label class="field">
-            <span>Flags da Intent (separadas por vírgula)</span>
+            <span>Flags</span>
             <input name="flags" class="input" value="${escapeHtml((emu.flags || []).join(', '))}" placeholder="CLEAR_TASK, CLEAR_TOP, SINGLE_TOP, NO_HISTORY" />
           </label>
         </div>
 
         <div class="three-col">
           <label class="field">
-            <span>Passagem da ROM</span>
+            <span>Como enviar o jogo</span>
             <select name="romMode" class="input">
-              <option value="data" ${emu.romMode === 'data' ? 'selected' : ''}>Intent.setData() (Padrão)</option>
-              <option value="extra" ${emu.romMode === 'extra' ? 'selected' : ''}>Parâmetro Extra (putExtra)</option>
-              <option value="none" ${emu.romMode === 'none' ? 'selected' : ''}>Nenhum (usa Argumentos Extras)</option>
+              <option value="data" ${emu.romMode === 'data' ? 'selected' : ''}>setData (padrão)</option>
+              <option value="extra" ${emu.romMode === 'extra' ? 'selected' : ''}>Extra (putExtra)</option>
+              <option value="none" ${emu.romMode === 'none' ? 'selected' : ''}>Só os extras abaixo</option>
             </select>
           </label>
           <label class="field">
-            <span>Chave do Extra da ROM</span>
+            <span>Nome do extra</span>
             <input name="romExtraKey" class="input" value="${escapeHtml(emu.romExtraKey)}" placeholder="ex: ROM, bootPath, SelectedGame" />
           </label>
           <label class="field">
-            <span>Formato & Tipo</span>
+            <span>Formato e tipo</span>
             <div class="inline-pair">
               <select name="romFormat" class="input">
-                <option value="uri" ${emu.romFormat === 'uri' ? 'selected' : ''}>SAF URI</option>
-                <option value="path" ${emu.romFormat === 'path' ? 'selected' : ''}>Caminho Real</option>
+                <option value="uri" ${emu.romFormat === 'uri' ? 'selected' : ''}>content:// (SAF)</option>
+                <option value="path" ${emu.romFormat === 'path' ? 'selected' : ''}>Caminho /storage</option>
               </select>
               <select name="romExtraType" class="input">
                 <option value="string" ${emu.romExtraType === 'string' ? 'selected' : ''}>String</option>
@@ -1702,17 +1765,17 @@ function openEmulatorFormModal(emulatorId) {
 
         <div class="two-col">
           <label class="field">
-            <span>Extensões Suportadas (opcional, separadas por vírgula)</span>
+            <span>Extensões extras</span>
             <input name="extensions" class="input" value="${escapeHtml((emu.extensions || []).join(', '))}" placeholder="ex: .iso, .cso, .chd" />
           </label>
           <label class="field">
-            <span>MIME Type (opcional)</span>
+            <span>MIME type</span>
             <input name="mimeType" class="input" value="${escapeHtml(emu.mimeType)}" placeholder="ex: application/octet-stream" />
           </label>
         </div>
 
         <div class="field">
-          <span>Consoles / Plataformas Vinculadas *</span>
+          <span>Consoles</span>
           <div class="platform-checkbox-grid">
             ${state.getRomPlatforms()
               .map(
@@ -1729,24 +1792,24 @@ function openEmulatorFormModal(emulatorId) {
 
         <div class="two-col">
           <label class="field">
-            <span>Argumentos Extras (um por linha: CHAVE=VALOR)</span>
+            <span>Extras (um por linha, CHAVE=VALOR)</span>
             <textarea name="extraArgs" class="input" rows="3" placeholder="LIBRETRO={core_path}&#10;AppStartParameters:array=-r,{rom_basename}">${escapeHtml(emu.extraArgs)}</textarea>
           </label>
           <label class="field">
-            <span>Núcleos RetroArch por Plataforma (opcional: plat=core.so)</span>
+            <span>Núcleos RetroArch (console=núcleo.so)</span>
             <textarea name="cores" class="input" rows="3" placeholder="psx=swanstation_libretro_android.so&#10;snes=snes9x_libretro_android.so">${escapeHtml(coresText)}</textarea>
           </label>
         </div>
 
         <label class="field">
           <span>Observações</span>
-          <input name="notes" class="input" value="${escapeHtml(emu.notes)}" placeholder="Notas úteis sobre configuração deste emulador" />
+          <input name="notes" class="input" value="${escapeHtml(emu.notes)}" placeholder="" />
         </label>
       </form>
 
       <footer class="modal-footer">
         <button type="button" class="btn btn-ghost" data-nav-item="true" data-close-modal="true">Voltar</button>
-        <button type="submit" form="emulator-form" class="btn btn-primary" data-nav-item="true">Salvar Emulador</button>
+        <button type="submit" form="emulator-form" class="btn btn-primary" data-nav-item="true">Salvar</button>
       </footer>
     </div>
   `;
@@ -1756,7 +1819,7 @@ function openEmulatorFormModal(emulatorId) {
     const fd = new FormData(e.target);
     const platforms = fd.getAll('platforms');
     if (platforms.length === 0) {
-      showToast('Selecione pelo menos uma plataforma.', 'error');
+      showToast('Marque pelo menos um console.', 'error');
       return;
     }
 
@@ -1801,7 +1864,7 @@ function openEmulatorFormModal(emulatorId) {
     });
 
     soundFX.play('confirm');
-    showToast('Emulador salvo com sucesso!', 'success');
+    showToast('Emulador salvo.', 'success');
     openSettingsModal('emulators');
   });
 
@@ -1862,7 +1925,7 @@ function handleInputAction(action) {
     }
 
     if (activeModal === 'settings' && (action === 'prevTab' || action === 'nextTab')) {
-      const order = ['emulators', 'folders', 'scraper', 'visual', 'system'];
+      const order = SETTINGS_TABS.map(([id]) => id);
       const cur = order.indexOf(settingsTab);
       const next = order[(cur + (action === 'nextTab' ? 1 : -1) + order.length) % order.length];
       soundFX.play('tab');
@@ -2000,14 +2063,16 @@ const gamepad = new GamepadManager({
   onAction: (action) => handleInputAction(action),
   onConnectionChange: (pads) => {
     if (pads.length > 0) {
+      el.gamepadStatus.classList.remove('hidden');
       el.gamepadStatus.classList.add('connected');
       el.gamepadStatus.innerHTML = `<span class="pad-dot"></span><span class="pad-label">Controle${pads.length > 1 ? ` (${pads.length})` : ''}</span>`;
       el.gamepadStatus.title = pads.map((p) => p.id).join('\n');
-      showToast(`Controle conectado: ${pads[0].id.slice(0, 36)}`, 'success');
+      // O id que o navegador expõe vem com IDs de fabricante entre parênteses
+      const name = pads[0].id.split('(')[0].trim() || 'Controle';
+      showToast(`${name.slice(0, 32)} conectado`, 'info');
     } else {
       el.gamepadStatus.classList.remove('connected');
-      el.gamepadStatus.innerHTML = `<span class="pad-dot"></span><span class="pad-label">Touch / Teclado</span>`;
-      el.gamepadStatus.title = 'Conecte um Gamepad Bluetooth ou USB';
+      el.gamepadStatus.classList.add('hidden');
     }
   }
 });
@@ -2115,10 +2180,11 @@ function bindDomEvents() {
 
 async function bootstrap() {
   renderClock();
-  setInterval(renderClock, 15000);
+  setInterval(renderClock, 5000);
 
-  el.envBadge.textContent = nativeBridge.isNative() ? 'ANDROID NATIVO' : 'SIMULAÇÃO PC';
-  el.envBadge.classList.add(nativeBridge.isNative() ? 'native' : 'mock');
+  // No celular o selo não diz nada útil; no navegador avisa que é só prévia
+  el.envBadge.textContent = 'prévia';
+  el.envBadge.classList.toggle('hidden', nativeBridge.isNative());
 
   bindDomEvents();
 

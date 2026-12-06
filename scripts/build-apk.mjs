@@ -14,7 +14,8 @@ if (!fs.existsSync(androidDir)) {
 }
 
 const isWin = process.platform === 'win32';
-const gradlew = isWin ? 'gradlew.bat' : './gradlew';
+// Caminho completo: com NoDefaultCurrentDirectoryInExePath ativo, o cmd não acha "gradlew.bat" sozinho
+const gradlew = path.join(androidDir, isWin ? 'gradlew.bat' : 'gradlew');
 
 console.log('🔨 Compilando APK Debug via Gradle...');
 const res = spawnSync(gradlew, ['assembleDebug'], {

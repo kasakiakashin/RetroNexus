@@ -294,9 +294,6 @@ export const nativeBridge = {
   },
 
   /**
-   * Escaneia arquivos de ROM dentro da pasta selecionada filtrando pelas extensões.
-   */
-  /**
    * Lista as subpastas diretas de uma pasta raiz já escolhida (configuração automática).
    * Retorna [{ name, treeUri, rootDocId }] prontos para scanRomDirectory.
    */
@@ -367,6 +364,7 @@ export const nativeBridge = {
     return false;
   },
 
+  // Escaneia a pasta escolhida filtrando pelas extensões do console
   async scanRomDirectory({ treeUri, rootDocId = '', platformId, extensions = [], recursive = true }) {
     const normExts = extensions.map((e) => (e.startsWith('.') ? e.toLowerCase() : `.${e.toLowerCase()}`));
 
@@ -383,7 +381,7 @@ export const nativeBridge = {
     // Pasta real do PC escolhida antes de recarregar a página: o handle não sobrevive ao reload.
     // Sem este erro, o fallback abaixo trocaria a biblioteca real pelos jogos de demonstração.
     if (treeUri && treeUri.startsWith('browser-dir://') && !browserDirHandles.has(treeUri)) {
-      throw new Error('O acesso à pasta expirou ao recarregar a página. Selecione a pasta novamente em "📂 Pasta".');
+      throw new Error('O acesso à pasta expirou ao recarregar a página. Escolha a pasta de novo em Configurações › Consoles.');
     }
 
     // Se o usuário selecionou uma pasta real no PC via File System Access API

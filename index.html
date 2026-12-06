@@ -7,7 +7,7 @@
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
     <meta name="theme-color" content="#121212" />
-    <title>RetroNexus — Console Emulation Frontend</title>
+    <title>RetroNexus</title>
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="stylesheet" href="./src/styles/main.css" />
   </head>
@@ -20,15 +20,12 @@
       <!-- Barra Superior de Status Estilo Console -->
       <header class="topbar">
         <div class="brand">
-          <span class="brand-logo" aria-hidden="true">◈</span>
-          <span class="brand-name">RETRONEXUS</span>
-          <span id="env-badge" class="env-badge">...</span>
+          <span class="brand-name">RetroNexus</span>
+          <span id="env-badge" class="env-badge hidden"></span>
         </div>
 
         <div class="topbar-right">
-          <div id="gamepad-status" class="gamepad-pill">
-            <span class="pad-dot"></span><span class="pad-label">Touch / Teclado</span>
-          </div>
+          <div id="gamepad-status" class="gamepad-pill hidden"></div>
           <time id="clock-text" class="clock">00:00</time>
         </div>
       </header>
@@ -39,10 +36,10 @@
         <input
           id="quick-search-input"
           type="search"
-          placeholder="Filtrar jogos por nome, arquivo ou console..."
+          placeholder="Buscar jogo ou console"
           autocomplete="off"
         />
-        <button id="search-clear-btn" class="btn btn-sm btn-ghost" type="button">Limpar [B]</button>
+        <button id="search-clear-btn" class="btn btn-sm btn-ghost" type="button">Limpar</button>
       </section>
 
       <!-- Hero Banner do Jogo Focado -->
@@ -52,11 +49,11 @@
         </div>
         <div class="hero-content">
           <div class="hero-pills">
-            <span id="hero-platform" class="hero-platform-pill">TODOS</span>
+            <span id="hero-platform" class="hero-platform-pill"></span>
             <div id="hero-emulator" class="hero-emulator-pill"></div>
           </div>
-          <h1 id="hero-title" class="hero-title">RetroNexus</h1>
-          <p id="hero-meta" class="hero-meta">Carregando biblioteca...</p>
+          <h1 id="hero-title" class="hero-title"></h1>
+          <p id="hero-meta" class="hero-meta"></p>
           <div class="hero-actions">
             <button id="hero-play-btn" class="btn btn-primary btn-hero" type="button">
               <span class="key-badge">A</span> <span id="hero-play-label">Jogar</span>

@@ -15,7 +15,7 @@ const REGION_AND_TAG_PATTERNS = [
  * Ex: "God of War (USA).iso" -> "God of War"
  */
 export function cleanRomName(fileName) {
-  if (!fileName || typeof fileName !== 'string') return 'Jogo Desconhecido';
+  if (!fileName || typeof fileName !== 'string') return 'Sem nome';
 
   // Remove extensão final (inclusive duplas como .tar.gz ou .nkit.iso)
   let name = fileName
@@ -37,7 +37,7 @@ export function cleanRomName(fileName) {
     .trim();
 
   if (!name) {
-    name = fileName.replace(/\.[^./\\]+$/, '').trim() || 'Jogo Sem Título';
+    name = fileName.replace(/\.[^./\\]+$/, '').trim() || 'Sem nome';
   }
 
   if (discMatch && !new RegExp(`Disc\\s*${discMatch[2]}`, 'i').test(name)) {
@@ -113,12 +113,11 @@ function wrapTitle(title, maxChars = 16, maxLines = 3) {
 }
 
 /**
- * Gera uma capa SVG Data URI elegante estilo console quando não há Box Art.
+ * Capa SVG usada enquanto o jogo não tem arte baixada.
  */
 export function generateProceduralCover(title, platform) {
   const accent = platform?.color || '#8a8a8a';
   const short = platform?.short || 'ROM';
-  const maker = platform?.maker || 'RetroNexus';
   const lines = wrapTitle(title || 'Untitled', 16, 4);
 
   // Capa neutra e plana: cinza com uma faixa discreta da cor do console e o título no topo
@@ -135,7 +134,6 @@ export function generateProceduralCover(title, platform) {
     <rect width="300" height="420" fill="${accent}" fill-opacity="0.07"/>
     <rect x="0" y="0" width="6" height="420" fill="${accent}" fill-opacity="0.55"/>
     <text x="26" y="52" fill="#a8a49d" font-family="system-ui, Roboto, sans-serif" font-size="13" font-weight="600" letter-spacing="1">${escapeXml(short)}</text>
-    <text x="276" y="52" text-anchor="end" fill="#6f6b65" font-family="system-ui, Roboto, sans-serif" font-size="12" font-weight="500">${escapeXml(maker)}</text>
     <rect x="26" y="68" width="250" height="1" fill="#ffffff" fill-opacity="0.08"/>
     ${lineSvg}
   </svg>`;

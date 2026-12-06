@@ -29,6 +29,7 @@
         <package android:name="xyz.aethersx2.android" />
         <package android:name="org.ppsspp.ppsspp" />
         <package android:name="org.ppsspp.ppssppgold" />
+        <package android:name="org.ppsspp.ppsspplegacy" />
         <package android:name="org.vita3k.emulator" />
 
         <!-- Nintendo -->

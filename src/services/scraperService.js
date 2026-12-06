@@ -30,9 +30,6 @@ function probeImageUrl(url, timeoutMs = 4500) {
 }
 
 /**
- * Tenta localizar Box Art e Screenshot/Snap no CDN público da Libretro.
- */
-/**
  * Nomes candidatos no padrão No-Intro/Redump usado pelo libretro-thumbnails.
  * O nome original do arquivo (com região/revisão/disco) é o mais preciso e vem primeiro.
  */
@@ -86,7 +83,7 @@ async function fetchFromScreenScraper(gameTitle, platform, settings) {
   const params = new URLSearchParams({
     devid: settings.screenscraperDevId,
     devpassword: settings.screenscraperDevPassword,
-    softname: 'RetroNexusLauncher',
+    softname: 'RetroNexus',
     output: 'json',
     systemeid: String(platform.screenscraperId),
     recherche: gameTitle

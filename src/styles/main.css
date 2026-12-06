@@ -169,9 +169,10 @@ body {
 }
 
 .brand-name {
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  font-size: 0.82rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  font-size: 0.92rem;
+  color: var(--text-secondary);
 }
 
 .env-badge {
@@ -670,9 +671,6 @@ body {
   font-weight: 600;
 }
 
-.game-card-sub {
-  display: none;
-}
 
 /* ---- Estado Vazio ---- */
 .empty-state {
@@ -1840,4 +1838,13 @@ code {
 /* Aba Visual: fundo do modal quase transparente para ver o papel de parede mudando */
 .modal-root.preview-backdrop .modal-backdrop {
   background: rgba(0, 0, 0, 0.12);
+}
+
+/* Botão destrutivo no segundo toque (armButton) */
+.btn.armed,
+.btn.btn-danger.armed,
+.btn.btn-secondary.armed {
+  background: var(--danger, #c0392b);
+  border-color: transparent;
+  color: #1c1414;
 }
