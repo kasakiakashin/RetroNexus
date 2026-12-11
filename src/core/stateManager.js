@@ -218,43 +218,136 @@ class StateManager {
    */
   getHomeShelves() {
     if (this._shelvesCache) return this._shelvesCache;
+    const hidden = new Set(this.settings.homeLayout?.hidden || []);
+    const shelves = this._allHomeShelves().filter((sh) => sh.games.length && !hidden.has(sh.id));
+    for (const sh of shelves) sh.size = sh.games.length + (sh.moreTab ? 1 : 0);
+    this._shelvesCache = shelves;
+    return shelves;
+  }
+
+  /**
+   * Todas as prateleiras possíveis, na ordem escolhida pelo usuário (as que ele nunca
+   * mexeu ficam na ordem padrão, no fim). Inclui as escondidas e as vazias.
+   */
+  _allHomeShelves() {
     const games = this._gamesOfShownPlatforms();
     const byTitle = (a, b) => a.title.localeCompare(b.title);
+    // Prateleiras longas mostram os primeiros e terminam num atalho "Ver todos" para a aba
+    const SHELF_MAX = 24;
+    const cap = (list, tab) => ({ games: list.slice(0, SHELF_MAX), total: list.length, moreTab: list.length > SHELF_MAX ? tab : null });
     const shelves = [];
 
     const played = games.filter((g) => g.lastPlayed > 0).sort((a, b) => b.lastPlayed - a.lastPlayed);
     if (played.length) {
-      shelves.push({ id: 'recent', title: 'Continue jogando', games: played.slice(0, 15), feature: true });
+      shelves.push({ id: 'recent', title: 'Continue jogando', feature: true, ...cap(played.slice(0, 15), null) });
     } else {
       const added = games.filter((g) => !g.isApp).sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
-      if (added.length) shelves.push({ id: 'recent', title: 'Adicionados recentemente', games: added.slice(0, 15), feature: true });
+      shelves.push({ id: 'recent', title: 'Adicionados recentemente', feature: true, ...cap(added.slice(0, 15), null) });
     }
 
-    const favorites = games.filter((g) => g.favorite).sort(byTitle);
-    if (favorites.length) shelves.push({ id: 'favorites', title: 'Favoritos', games: favorites });
+    shelves.push({ id: 'favorites', title: 'Favoritos', ...cap(games.filter((g) => g.favorite).sort(byTitle), 'favorites') });
 
-    // Prateleiras longas mostram os primeiros e terminam num atalho "Ver todos" para a aba
-    const SHELF_MAX = 24;
-    const ordered = [...this.getEnabledPlatforms(), ...this.platforms.filter((p) => p.virtual)];
+    for (const col of this.settings.collections || []) {
+      shelves.push({ id: `col:${col.id}`, title: col.name, collection: true, ...cap(this._collectionGames(col.id), `col:${col.id}`) });
+    }
+
+    const showApps = this.settings.showAndroidApps !== false;
+    const ordered = [...this.getEnabledPlatforms(), ...(showApps ? this.platforms.filter((p) => p.virtual) : [])];
     for (const plat of ordered) {
       const list = games.filter((g) => g.platformId === plat.id).sort(byTitle);
-      if (!list.length) continue;
-      shelves.push({
-        id: plat.id,
-        title: plat.name,
-        color: plat.color,
-        games: list.slice(0, SHELF_MAX),
-        total: list.length,
-        moreTab: list.length > SHELF_MAX ? plat.id : null
-      });
-    }
-    for (const s of shelves) {
-      s.total ??= s.games.length;
-      s.size = s.games.length + (s.moreTab ? 1 : 0);
+      shelves.push({ id: plat.id, title: plat.name, color: plat.color, ...cap(list, plat.id) });
     }
 
-    this._shelvesCache = shelves;
-    return shelves;
+    const order = this.settings.homeLayout?.order || [];
+    const rank = (id) => {
+      const i = order.indexOf(id);
+      return i < 0 ? Infinity : i;
+    };
+    // sort estável: as que não estão na lista mantêm a ordem padrão
+    return shelves
+      .map((sh, i) => ({ sh, i }))
+      .sort((x, y) => (rank(x.sh.id) === rank(y.sh.id) ? x.i - y.i : rank(x.sh.id) - rank(y.sh.id)))
+      .map(({ sh }) => sh);
+  }
+
+  // Para a tela de personalização: todas as prateleiras, com quantos jogos e se estão escondidas
+  getHomeShelfCatalog() {
+    const hidden = new Set(this.settings.homeLayout?.hidden || []);
+    return this._allHomeShelves().map((sh) => ({ id: sh.id, title: sh.id === 'recent' ? 'Continue jogando' : sh.title, total: sh.total, hidden: hidden.has(sh.id) }));
+  }
+
+  moveHomeShelf(shelfId, direction) {
+    const ids = this._allHomeShelves().map((sh) => sh.id);
+    const i = ids.indexOf(shelfId);
+    const j = i + direction;
+    if (i < 0 || j < 0 || j >= ids.length) return false;
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    this.updateSettings({ homeLayout: { ...(this.settings.homeLayout || {}), order: ids } });
+    return true;
+  }
+
+  setHomeShelfHidden(shelfId, hide) {
+    const hidden = new Set(this.settings.homeLayout?.hidden || []);
+    if (hide) hidden.add(shelfId);
+    else hidden.delete(shelfId);
+    this.updateSettings({ homeLayout: { ...(this.settings.homeLayout || {}), hidden: [...hidden] } });
+  }
+
+  resetHomeLayout() {
+    this.updateSettings({ homeLayout: { order: [], hidden: [] } });
+  }
+
+  // ---- Coleções (listas do usuário, ex: "RPGs", "Para jogar com amigos") ----
+  getCollections() {
+    return this.settings.collections || [];
+  }
+
+  getCollectionTabs() {
+    return this.getCollections().map((c) => ({
+      id: `col:${c.id}`,
+      name: c.name,
+      short: c.name.toUpperCase(),
+      color: '#c9a76b',
+      special: true,
+      collection: true
+    }));
+  }
+
+  _collectionGames(colId) {
+    const col = this.getCollections().find((c) => c.id === colId);
+    if (!col) return [];
+    const ids = new Set(col.gameIds);
+    const shown = new Set([...(this.settings.enabledPlatforms || []), ...APP_PLATFORM_IDS]);
+    return this.games.filter((g) => ids.has(g.id) && shown.has(g.platformId)).sort((a, b) => a.title.localeCompare(b.title));
+  }
+
+  createCollection(name, firstGameId = null) {
+    const clean = String(name || '').trim().slice(0, 40);
+    if (!clean) return null;
+    const col = { id: `c${Date.now().toString(36)}`, name: clean, gameIds: firstGameId ? [firstGameId] : [] };
+    this.updateSettings({ collections: [...this.getCollections(), col] });
+    return col;
+  }
+
+  renameCollection(colId, name) {
+    const clean = String(name || '').trim().slice(0, 40);
+    if (!clean) return;
+    this.updateSettings({ collections: this.getCollections().map((c) => (c.id === colId ? { ...c, name: clean } : c)) });
+  }
+
+  deleteCollection(colId) {
+    this.updateSettings({ collections: this.getCollections().filter((c) => c.id !== colId) });
+    if (this.activeTab === `col:${colId}`) this.setActiveTab('home');
+  }
+
+  setGameInCollection(colId, gameId, inside) {
+    this.updateSettings({
+      collections: this.getCollections().map((c) => {
+        if (c.id !== colId) return c;
+        const ids = c.gameIds.filter((id) => id !== gameId);
+        return { ...c, gameIds: inside ? [...ids, gameId] : ids };
+      })
+    });
   }
 
   getHomeFocus() {
@@ -279,7 +372,7 @@ class StateManager {
   getTabs() {
     const showApps = this.settings.showAndroidApps !== false;
     const appTabs = showApps ? this.platforms.filter((p) => p.virtual) : [];
-    return [...SPECIAL_TABS, ...this.getEnabledPlatforms(), ...appTabs];
+    return [...SPECIAL_TABS, ...this.getCollectionTabs(), ...this.getEnabledPlatforms(), ...appTabs];
   }
 
   /**
@@ -490,6 +583,8 @@ class StateManager {
       list = list.filter((g) => g.lastPlayed > 0).sort((a, b) => b.lastPlayed - a.lastPlayed);
     } else if (this.activeTab === 'home') {
       // Busca a partir do Início procura em tudo, apps inclusive
+    } else if (this.activeTab.startsWith('col:')) {
+      list = this._collectionGames(this.activeTab.slice(4));
     } else if (this.activeTab === 'all') {
       list = list.filter((g) => g.platformId !== 'androidapps');
     } else {
@@ -522,6 +617,7 @@ class StateManager {
   getTabCount(tabId) {
     if (tabId === 'home') return null;
     const shown = this._gamesOfShownPlatforms();
+    if (tabId.startsWith('col:')) return this._collectionGames(tabId.slice(4)).length;
     if (tabId === 'all') return shown.filter((g) => g.platformId !== 'androidapps').length;
     if (tabId === 'favorites') return shown.filter((g) => g.favorite).length;
     if (tabId === 'recent') return shown.filter((g) => g.lastPlayed > 0).length;
@@ -1044,7 +1140,21 @@ class StateManager {
   async clearGameArtwork(gameId) {
     await storageService.deleteArtwork(gameId);
     delete this.artworkMap[gameId];
+    // O usuário tirou a capa de propósito: a busca automática não coloca outra
+    const misses = storageService.loadArtMisses();
+    misses[gameId] = Number.MAX_SAFE_INTEGER;
+    storageService.saveArtMisses(misses);
     this.emit('artwork');
+  }
+
+  // Nome corrigido pelo usuário: vale tentar a capa de novo na hora
+  retryArtwork(gameId) {
+    const misses = storageService.loadArtMisses();
+    if (gameId in misses) {
+      delete misses[gameId];
+      storageService.saveArtMisses(misses);
+    }
+    this.queueArtwork();
   }
 
   /**
@@ -1077,8 +1187,12 @@ class StateManager {
     for (let i = 0; i < missing.length; i++) {
       const game = missing[i];
       if (onProgress) onProgress(i + 1, missing.length, game.title);
-      const res = await this.scrapeGameArtwork(game.id);
-      if (res) found++;
+      try {
+        if (await this.scrapeGameArtwork(game.id)) found++;
+      } catch (err) {
+        // Uma fonte fora do ar não pode interromper os outros jogos
+        console.warn('[Capas] falhou para', game.title, err?.message || err);
+      }
     }
     return { total: missing.length, found };
   }

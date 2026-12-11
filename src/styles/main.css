@@ -2045,3 +2045,284 @@ code {
     padding-bottom: 50vh;
   }
 }
+
+/* ---- Bateria (aparece em tela cheia, quando a barra do Android some) ---- */
+.battery {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.battery-shell {
+  position: relative;
+  width: 22px;
+  height: 11px;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+  padding: 1px;
+}
+
+.battery-shell::after {
+  content: '';
+  position: absolute;
+  right: -4px;
+  top: 2.5px;
+  width: 2px;
+  height: 4px;
+  border-radius: 0 1px 1px 0;
+  background: currentColor;
+}
+
+.battery-fill {
+  display: block;
+  width: var(--level, 100%);
+  height: 100%;
+  border-radius: 1px;
+  background: var(--text-primary);
+}
+
+.battery.charging .battery-fill { background: var(--success); }
+.battery.low { color: var(--danger); }
+.battery.low .battery-fill { background: var(--danger); }
+
+/* Fora da tela cheia a barra do Android já tem relógio e bateria */
+[data-native='true'][data-immersive='false'] .clock,
+[data-native='true'][data-immersive='false'] .battery {
+  display: none;
+}
+
+/* Destaque: o nome não pode passar por cima da capa à direita */
+.feature-info {
+  max-width: calc(var(--shelf-card) * 1.25 - 20px);
+}
+
+.feature-title {
+  font-size: 0.95rem;
+  overflow-wrap: normal;
+}
+
+/* Paisagem: console e emulador em linhas separadas (o painel é estreito e a
+   linha divisória ficava sobrando no começo da segunda linha) */
+@media (orientation: landscape) and (min-width: 640px) {
+  .hero-pills {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+  }
+
+  .hero-emulator-pill {
+    padding-left: 0;
+    border-left: none;
+  }
+}
+
+.feature-kicker {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ==========================================================================
+   Coleções, personalização do Início e conquistas
+   ========================================================================== */
+.new-collection {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.new-collection .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.toggle-row small.muted {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.shelf-config {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.shelf-config-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-subtle);
+}
+
+.shelf-config-row.is-hidden .shelf-config-name {
+  opacity: 0.5;
+}
+
+.shelf-config-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.shelf-config-name strong {
+  font-size: 0.86rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shelf-config-name small,
+.col-count {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.shelf-config-row .input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Prateleira de coleção: marcador próprio, para diferenciar das de console */
+.shelf[data-collection] .shelf-title::before {
+  content: '';
+  align-self: center;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  transform: rotate(45deg);
+  background: #c9a76b;
+}
+
+.ra-profile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.ra-profile img {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+}
+
+.ra-profile div {
+  display: flex;
+  flex-direction: column;
+}
+
+.ra-profile span {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.ra-summary {
+  margin-bottom: 12px;
+}
+
+.ra-numbers {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 6px;
+}
+
+.ra-numbers span {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.ra-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.ra-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+
+.ra-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ra-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid transparent;
+  outline: none;
+}
+
+.ra-item img {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 6px;
+  background: #222;
+}
+
+.ra-item:not(.earned) {
+  opacity: 0.62;
+}
+
+.ra-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ra-text strong {
+  font-size: 0.84rem;
+}
+
+.ra-text span {
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+}
+
+.ra-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.ra-points {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.ra-meta small {
+  font-size: 0.66rem;
+  color: var(--text-muted);
+}

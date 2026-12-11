@@ -17,6 +17,9 @@ import android.provider.DocumentsContract
 import android.provider.Settings
 import android.util.Base64
 import androidx.activity.result.ActivityResult
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.documentfile.provider.DocumentFile
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
@@ -37,6 +40,36 @@ class EmulatorBridgePlugin : Plugin() {
     }
 
     private val ioExecutor = Executors.newSingleThreadExecutor()
+
+    // Tela cheia estilo console: barras do Android escondidas, aparecem com um deslize
+    @Volatile
+    private var immersive = false
+
+    private fun applyImmersive() {
+        val act = activity ?: return
+        act.runOnUiThread {
+            val controller = WindowCompat.getInsetsController(act.window, act.window.decorView)
+            if (immersive) {
+                controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller.hide(WindowInsetsCompat.Type.systemBars())
+            } else {
+                controller.show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+    }
+
+    @PluginMethod
+    fun setImmersive(call: PluginCall) {
+        immersive = call.getBoolean("enabled", true) ?: true
+        applyImmersive()
+        call.resolve()
+    }
+
+    // Ao voltar de um emulador o Android pode mostrar as barras de novo
+    override fun handleOnResume() {
+        super.handleOnResume()
+        if (immersive) applyImmersive()
+    }
 
     /**
      * 1. Verifica quais emuladores (packages) estão instalados via PackageManager.

@@ -65,6 +65,11 @@ function writeLocalJson(key, value) {
 export const DEFAULT_SETTINGS = {
   soundEnabled: true,
   virtualPadEnabled: false,
+  immersiveMode: true,
+  collections: [],
+  homeLayout: { order: [], hidden: [] },
+  raUser: "",
+  raApiKey: "",
   autoFetchLibretroCovers: true,
   showAndroidApps: true,
   // null = ainda não migrado (calculado no primeiro boot a partir das pastas/jogos existentes)
@@ -263,7 +268,8 @@ export const storageService = {
       exportedAt: new Date().toISOString(),
       emulators: readLocalJson(LS_KEYS.EMULATORS, []),
       platformConfigs: readLocalJson(LS_KEYS.FOLDERS, {}),
-      settings: readLocalJson(LS_KEYS.SETTINGS, DEFAULT_SETTINGS),
+      // A chave do RetroAchievements não vai no backup (o arquivo pode ser compartilhado)
+      settings: { ...readLocalJson(LS_KEYS.SETTINGS, DEFAULT_SETTINGS), raApiKey: '' },
       games,
       artwork
     };
@@ -273,7 +279,10 @@ export const storageService = {
     if (!data || typeof data !== 'object') throw new Error('Backup inválido');
     if (Array.isArray(data.emulators)) this.saveEmulators(data.emulators);
     if (data.platformConfigs) this.savePlatformConfigs(data.platformConfigs);
-    if (data.settings) this.saveSettings(data.settings);
+    if (data.settings) {
+      const current = this.loadSettings();
+      this.saveSettings({ ...data.settings, raApiKey: data.settings.raApiKey || current.raApiKey || '' });
+    }
     if (Array.isArray(data.games)) await this.saveGames(data.games);
     if (data.artwork && typeof data.artwork === 'object') {
       for (const [gameId, art] of Object.entries(data.artwork)) {

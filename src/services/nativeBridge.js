@@ -356,6 +356,15 @@ export const nativeBridge = {
     return { simulated: true, payload };
   },
 
+  async setImmersive(enabled) {
+    if (!isNativeAndroid()) return;
+    try {
+      await EmulatorBridgePlugin.setImmersive({ enabled: Boolean(enabled) });
+    } catch (err) {
+      console.warn('[Tela cheia] não aplicada:', err);
+    }
+  },
+
   async openAppSettings(packageName) {
     if (isNativeAndroid()) {
       await EmulatorBridgePlugin.openAppSettings({ packageName });

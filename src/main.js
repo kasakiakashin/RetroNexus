@@ -10,6 +10,15 @@ import { GamepadManager } from './core/gamepadManager.js';
 import { soundFX } from './core/soundEffects.js';
 import { nativeBridge } from './services/nativeBridge.js';
 import { storageService } from './services/storageService.js';
+import {
+  raIsConfigured,
+  raSupportsPlatform,
+  raBadgeUrl,
+  getRaProgress,
+  peekRaProgress,
+  getRaProfile,
+  clearRaCache
+} from './services/raService.js';
 
 // ---- Referências de DOM ----
 const el = {
@@ -32,6 +41,7 @@ const el = {
   gamepadStatus: document.getElementById('gamepad-status'),
   envBadge: document.getElementById('env-badge'),
   clockText: document.getElementById('clock-text'),
+  battery: document.getElementById('battery-status'),
   hudBar: document.getElementById('hud-bar'),
   modalRoot: document.getElementById('modal-root'),
   toastContainer: document.getElementById('toast-container'),
@@ -208,7 +218,8 @@ function renderHero() {
   const metaParts = [
     game.favorite ? '★' : null,
     game.playCount > 0 ? `Jogado ${formatRelativeTime(game.lastPlayed).toLowerCase()}` : null,
-    game.isApp ? null : formatBytes(game.size)
+    game.isApp ? null : formatBytes(game.size),
+    raHeroText(game) || null
   ].filter(Boolean);
   el.heroMeta.textContent = metaParts.join('  •  ');
 
@@ -352,7 +363,7 @@ function renderHomeShelves() {
            </button>`
         : '';
       return `
-        <section class="shelf" data-shelf-row="${row}" ${shelf.color ? `data-console="1" style="--shelf-accent: ${shelf.color}"` : ""} role="listitem">
+        <section class="shelf" data-shelf-row="${row}" ${shelf.color ? `data-console="1" style="--shelf-accent: ${shelf.color}"` : ""} ${shelf.collection ? "data-collection=\"1\"" : ""} role="listitem">
           <h2 class="shelf-title">${escapeHtml(shelf.title)}<span class="shelf-count">${shelf.total}</span></h2>
           <div class="shelf-track">${cards}${more}</div>
         </section>`;
@@ -412,6 +423,38 @@ function setWallpaperVars(blur, dim) {
   root.dataset.wpSharp = blur === 0 ? 'true' : 'false';
 }
 
+// ---- Tela cheia e bateria ----
+// Em tela cheia as barras do Android somem, então o relógio e a bateria do app assumem;
+// fora dela o app esconde os dele para não repetir o que a barra do sistema já mostra.
+function applyImmersive() {
+  const native = nativeBridge.isNative();
+  const on = native && state.settings.immersiveMode !== false;
+  document.documentElement.dataset.native = String(native);
+  document.documentElement.dataset.immersive = String(on);
+  if (native) nativeBridge.setImmersive(on);
+}
+
+async function initBattery() {
+  if (!nativeBridge.isNative() || typeof navigator.getBattery !== 'function') return;
+  try {
+    const battery = await navigator.getBattery();
+    const render = () => {
+      const pct = Math.round(battery.level * 100);
+      el.battery.classList.remove('hidden');
+      el.battery.classList.toggle('charging', battery.charging);
+      el.battery.classList.toggle('low', !battery.charging && pct <= 15);
+      el.battery.style.setProperty('--level', `${pct}%`);
+      el.battery.querySelector('.battery-pct').textContent = `${pct}%`;
+      el.battery.title = battery.charging ? `Carregando, ${pct}%` : `Bateria ${pct}%`;
+    };
+    battery.addEventListener('levelchange', render);
+    battery.addEventListener('chargingchange', render);
+    render();
+  } catch {
+    // WebView sem a API de bateria: fica só o relógio
+  }
+}
+
 function applyAppearance() {
   const { blur, dim } = getWallpaperLevels();
   setWallpaperVars(blur, dim);
@@ -461,7 +504,7 @@ function renderEmptyStateHtml() {
   return `
     <div class="empty-card">
       <h3>Nada por aqui ainda</h3>
-      <p>${state.activeTab === 'favorites' ? 'Aperte X num jogo e escolha Favoritar.' : state.activeTab === 'recent' ? 'Os jogos que você abrir aparecem aqui.' : 'Escolha as pastas dos seus consoles.'}</p>
+      <p>${state.activeTab === 'favorites' ? 'Aperte X num jogo e escolha Favoritar.' : state.activeTab.startsWith('col:') ? 'Aperte X num jogo e escolha Coleções para colocar ele aqui.' : state.activeTab === 'recent' ? 'Os jogos que você abrir aparecem aqui.' : 'Escolha as pastas dos seus consoles.'}</p>
       <div class="empty-actions">
         <button class="btn btn-primary" data-empty="consoles" data-empty-primary="true">Consoles</button>
         <button class="btn btn-secondary" data-empty="add">Adicionar console</button>
@@ -681,7 +724,7 @@ function closeModal() {
     openSettingsModal('emulators');
     return;
   }
-  if (activeModal === 'edit-game' && contextGameId) {
+  if ((activeModal === 'edit-game' || activeModal === 'collections' || activeModal === 'achievements') && contextGameId) {
     openContextModal(contextGameId);
     return;
   }
@@ -811,6 +854,18 @@ function openContextModal(gameId, focusIndex = 0) {
           <span>${game.favorite ? 'Tirar dos favoritos' : 'Favoritar'}</span>
           <small>${game.favorite ? '★' : '☆'}</small>
         </button>
+        <button class="context-item" data-nav-item="true" data-ctx="collections">
+          <span>Coleções</span>
+          <small>${escapeHtml(collectionsSummary(game.id))}</small>
+        </button>
+        ${
+          !game.isApp && raIsConfigured(state.settings) && raSupportsPlatform(game.platformId)
+            ? `<button class="context-item" data-nav-item="true" data-ctx="achievements">
+          <span>Conquistas</span>
+          <small>RetroAchievements</small>
+        </button>`
+            : ''
+        }
         <button class="context-item" data-nav-item="true" data-ctx="edit">
           <span>Editar nome e capa</span>
           <small></small>
@@ -825,7 +880,7 @@ function openContextModal(gameId, focusIndex = 0) {
             : `
         <button class="context-item" data-nav-item="true" data-ctx="scrape">
           <span>Buscar capa</span>
-          <small>Libretro</small>
+          <small>Libretro e Wikipédia</small>
         </button>`
         }
 
@@ -891,6 +946,10 @@ async function handleContextAction(action, gameId) {
     openContextModal(gameId, modalFocusIndex);
   } else if (action === 'edit') {
     openEditGameModal(gameId);
+  } else if (action === 'collections') {
+    openCollectionsModal(gameId);
+  } else if (action === 'achievements') {
+    openAchievementsModal(gameId);
   } else if (action === 'scrape') {
     await runTask(async () => {
       showToast('Procurando capa…', 'info');
@@ -922,6 +981,170 @@ async function handleContextAction(action, gameId) {
     );
     closeModal();
   }
+}
+
+// ---- Coleções ----
+function collectionsSummary(gameId) {
+  const names = state.getCollections().filter((c) => c.gameIds.includes(gameId)).map((c) => c.name);
+  if (names.length === 0) return state.getCollections().length ? 'Em nenhuma' : 'Criar a primeira';
+  return names.length <= 2 ? names.join(', ') : `${names.length} coleções`;
+}
+
+function openCollectionsModal(gameId, focusIndex = 0) {
+  const game = state.games.find((g) => g.id === gameId);
+  if (!game) return;
+  contextGameId = gameId;
+  activeModal = 'collections';
+  modalFocusIndex = 0;
+  const cols = state.getCollections();
+
+  el.modalRoot.classList.remove('hidden');
+  el.modalRoot.innerHTML = `
+    <div class="modal-backdrop" data-close-modal="true"></div>
+    <div class="modal-dialog modal-sm">
+      <header class="modal-header">
+        <div>
+          <span class="modal-kicker">Coleções</span>
+          <h2>${escapeHtml(game.title)}</h2>
+        </div>
+        <button class="icon-close" data-close-modal="true">✕</button>
+      </header>
+      <div class="modal-body context-list">
+        ${cols
+          .map(
+            (c) => `
+          <label class="toggle-row" data-nav-item="true">
+            <input type="checkbox" data-col-toggle="${c.id}" ${c.gameIds.includes(game.id) ? 'checked' : ''} />
+            <span>${escapeHtml(c.name)}</span>
+            <small class="muted">${state.getTabCount(`col:${c.id}`)}</small>
+          </label>`
+          )
+          .join('')}
+        ${cols.length ? '' : '<p class="muted">Coleções são listas suas, como "RPGs" ou "Para jogar com amigos". Cada uma vira uma aba e uma prateleira no Início.</p>'}
+        <div class="new-collection">
+          <input id="new-col-name" class="input" maxlength="40" placeholder="Nova coleção" data-nav-item="true" />
+          <button class="btn btn-primary" id="btn-new-col" data-nav-item="true">Criar</button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  el.modalRoot.querySelectorAll('[data-col-toggle]').forEach((input) =>
+    input.addEventListener('change', () => {
+      state.setGameInCollection(input.dataset.colToggle, game.id, input.checked);
+      soundFX.play('confirm');
+    })
+  );
+
+  const create = () => {
+    const name = document.getElementById('new-col-name').value;
+    const col = state.createCollection(name, game.id);
+    if (!col) {
+      showToast('Dê um nome para a coleção.', 'error');
+      return;
+    }
+    soundFX.play('confirm');
+    showToast(`${game.title} está em "${col.name}".`, 'success');
+    openCollectionsModal(game.id, cols.length);
+  };
+  document.getElementById('btn-new-col').addEventListener('click', create);
+  document.getElementById('new-col-name').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') create();
+  });
+
+  updateModalFocus(focusIndex, false);
+  renderHud();
+}
+
+// ---- Conquistas (RetroAchievements) ----
+function formatRaDate(str) {
+  const d = new Date(str.replace(' ', 'T') + 'Z');
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('pt-BR');
+}
+
+function openAchievementsModal(gameId) {
+  const game = state.games.find((g) => g.id === gameId);
+  if (!game) return;
+  contextGameId = gameId;
+  activeModal = 'achievements';
+  modalFocusIndex = 0;
+
+  el.modalRoot.classList.remove('hidden');
+  el.modalRoot.innerHTML = `
+    <div class="modal-backdrop" data-close-modal="true"></div>
+    <div class="modal-dialog modal-md">
+      <header class="modal-header">
+        <div>
+          <span class="modal-kicker">Conquistas</span>
+          <h2>${escapeHtml(game.title)}</h2>
+        </div>
+        <button class="icon-close" data-close-modal="true">✕</button>
+      </header>
+      <div class="modal-body" id="ra-body"><p class="muted">Carregando…</p></div>
+    </div>
+  `;
+  renderHud();
+
+  getRaProgress(game, state.settings, { fresh: true })
+    .then((p) => {
+      const body = document.getElementById('ra-body');
+      if (!body || activeModal !== 'achievements' || contextGameId !== gameId) return;
+      if (!p) {
+        body.innerHTML = `<p class="muted">Não achei esse jogo no RetroAchievements. O nome precisa ser parecido com o do site (dá para mudar em "Editar nome e capa").</p>`;
+        return;
+      }
+      const pct = p.total ? Math.round((p.earned / p.total) * 100) : 0;
+      body.innerHTML = `
+        <div class="ra-summary">
+          <div class="ra-numbers">
+            <strong>${p.earned} de ${p.total}</strong>
+            <span>${p.points} de ${p.totalPoints} pontos</span>
+          </div>
+          <div class="ra-bar"><span style="width:${pct}%"></span></div>
+        </div>
+        <ul class="ra-list">
+          ${p.achievements
+            .map(
+              (a) => `
+            <li class="ra-item ${a.earnedAt ? 'earned' : ''}" data-nav-item="true" tabindex="-1">
+              <img src="${escapeHtml(raBadgeUrl(a.badge, Boolean(a.earnedAt)))}" alt="" loading="lazy" />
+              <div class="ra-text">
+                <strong>${escapeHtml(a.title)}</strong>
+                <span>${escapeHtml(a.description)}</span>
+              </div>
+              <div class="ra-meta">
+                <span class="ra-points">${a.points}</span>
+                ${a.earnedAt ? `<small>${a.hardcore ? 'Hardcore · ' : ''}${formatRaDate(a.earnedAt)}</small>` : ''}
+              </div>
+            </li>`
+            )
+            .join('')}
+        </ul>`;
+      updateModalFocus(0, false);
+    })
+    .catch((err) => {
+      const body = document.getElementById('ra-body');
+      if (body) body.innerHTML = `<p class="muted">${escapeHtml(err?.message || 'Não foi possível falar com o RetroAchievements.')}</p>`;
+    });
+}
+
+// Progresso no painel do jogo: usa o cache na hora e só busca na rede depois que o foco para
+let raHeroTimer = null;
+function raHeroText(game) {
+  if (!game || game.isApp || !raIsConfigured(state.settings) || !raSupportsPlatform(game.platformId)) return '';
+  const cached = peekRaProgress(game, state.settings);
+  if (cached) return `🏆 ${cached.earned}/${cached.total}`;
+  if (cached === undefined) {
+    clearTimeout(raHeroTimer);
+    raHeroTimer = setTimeout(() => {
+      getRaProgress(game, state.settings)
+        .then(() => {
+          if (state.getFocusedGame()?.id === game.id) renderHero();
+        })
+        .catch(() => {});
+    }, 600);
+  }
+  return '';
 }
 
 function openEditGameModal(gameId) {
@@ -1024,6 +1247,7 @@ function openEditGameModal(gameId) {
         await state.clearGameArtwork(game.id);
       }
     }
+    if (newTitle !== game.title && !coverUrl && !art.coverUrl) state.retryArtwork(game.id);
     soundFX.play('confirm');
     showToast('Salvo.', 'success');
     closeModal();
@@ -1037,7 +1261,9 @@ function openEditGameModal(gameId) {
 const SETTINGS_TABS = [
   ['emulators', 'Emuladores'],
   ['folders', 'Consoles'],
+  ['home', 'Início'],
   ['scraper', 'Capas'],
+  ['achievements', 'Conquistas'],
   ['visual', 'Visual'],
   ['system', 'Sistema']
 ];
@@ -1346,6 +1572,169 @@ function renderSettingsTabContent() {
         showToast('Extensões salvas. Escaneie de novo para aplicar.', 'info');
       })
     );
+  } else if (settingsTab === 'home') {
+    const catalog = state.getHomeShelfCatalog();
+    const cols = state.getCollections();
+    container.innerHTML = `
+      <div class="section-toolbar">
+        <div>
+          <strong>Prateleiras do Início</strong>
+          <small class="muted">Mude a ordem e esconda o que não usa. Prateleira vazia não aparece.</small>
+        </div>
+        <button class="btn btn-secondary" data-nav-item="true" id="btn-reset-home">Ordem padrão</button>
+      </div>
+      <div class="shelf-config">
+        ${catalog
+          .map(
+            (sh, i) => `
+          <div class="shelf-config-row ${sh.hidden ? 'is-hidden' : ''}">
+            <div class="shelf-config-name">
+              <strong>${escapeHtml(sh.title)}</strong>
+              <small>${sh.total === 1 ? '1 jogo' : `${sh.total} jogos`}${sh.hidden ? ' · escondida' : ''}</small>
+            </div>
+            <button class="btn btn-sm btn-ghost" data-nav-item="true" data-shelf-move="${escapeHtml(sh.id)}" data-dir="-1" ${i === 0 ? 'disabled' : ''} title="Subir">▲</button>
+            <button class="btn btn-sm btn-ghost" data-nav-item="true" data-shelf-move="${escapeHtml(sh.id)}" data-dir="1" ${i === catalog.length - 1 ? 'disabled' : ''} title="Descer">▼</button>
+            <button class="btn btn-sm ${sh.hidden ? 'btn-primary' : 'btn-secondary'}" data-nav-item="true" data-shelf-hide="${escapeHtml(sh.id)}">${sh.hidden ? 'Mostrar' : 'Esconder'}</button>
+          </div>`
+          )
+          .join('')}
+      </div>
+
+      <div class="form-section-title">Coleções</div>
+      <div class="shelf-config">
+        ${cols.length ? '' : '<p class="muted">Nenhuma ainda. Aperte X num jogo e escolha Coleções, ou crie uma aqui.</p>'}
+        ${cols
+          .map(
+            (c) => `
+          <div class="shelf-config-row">
+            <input class="input input-sm" data-col-name="${c.id}" value="${escapeHtml(c.name)}" maxlength="40" data-nav-item="true" />
+            <small class="muted col-count">${state.getTabCount(`col:${c.id}`)} jogos</small>
+            <button class="btn btn-sm btn-danger" data-nav-item="true" data-col-delete="${c.id}">Excluir</button>
+          </div>`
+          )
+          .join('')}
+        <div class="new-collection">
+          <input id="set-new-col" class="input" maxlength="40" placeholder="Nova coleção" data-nav-item="true" />
+          <button class="btn btn-primary" data-nav-item="true" id="btn-set-new-col">Criar</button>
+        </div>
+      </div>
+    `;
+
+    container.querySelector('#btn-reset-home')?.addEventListener('click', () => {
+      state.resetHomeLayout();
+      soundFX.play('confirm');
+      renderSettingsTabContent();
+    });
+
+    container.querySelectorAll('[data-shelf-move]').forEach((btn) =>
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.shelfMove;
+        const dir = btn.dataset.dir;
+        if (state.moveHomeShelf(id, Number(dir))) {
+          soundFX.play('move');
+          renderSettingsTabContent();
+          focusModalItem(`[data-shelf-move="${CSS.escape(id)}"][data-dir="${dir}"]:not(:disabled)`, `[data-shelf-hide="${CSS.escape(id)}"]`);
+        }
+      })
+    );
+
+    container.querySelectorAll('[data-shelf-hide]').forEach((btn) =>
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.shelfHide;
+        const sh = catalog.find((x) => x.id === id);
+        state.setHomeShelfHidden(id, !sh?.hidden);
+        soundFX.play('confirm');
+        renderSettingsTabContent();
+        focusModalItem(`[data-shelf-hide="${CSS.escape(id)}"]`);
+      })
+    );
+
+    container.querySelectorAll('[data-col-name]').forEach((input) =>
+      input.addEventListener('change', () => {
+        state.renameCollection(input.dataset.colName, input.value);
+        showToast('Coleção renomeada.', 'success');
+      })
+    );
+
+    container.querySelectorAll('[data-col-delete]').forEach((btn) =>
+      btn.addEventListener('click', () => {
+        if (!armButton(btn, 'Confirmar')) return;
+        state.deleteCollection(btn.dataset.colDelete);
+        soundFX.play('back');
+        renderSettingsTabContent();
+      })
+    );
+
+    const createCol = () => {
+      const col = state.createCollection(container.querySelector('#set-new-col').value);
+      if (!col) {
+        showToast('Dê um nome para a coleção.', 'error');
+        return;
+      }
+      soundFX.play('confirm');
+      showToast(`Coleção "${col.name}" criada. Aperte X num jogo para colocar nela.`, 'success');
+      renderSettingsTabContent();
+    };
+    container.querySelector('#btn-set-new-col')?.addEventListener('click', createCol);
+    container.querySelector('#set-new-col')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') createCol();
+    });
+  } else if (settingsTab === 'achievements') {
+    const s = state.settings;
+    container.innerHTML = `
+      <div class="section-toolbar">
+        <div>
+          <strong>RetroAchievements</strong>
+          <small class="muted">Mostra suas conquistas em cada jogo (PS1, PS2, PSP, SNES, N64, GameCube, GBA, DS, Dreamcast e Saturn). A conquista em si é ganha no emulador; aqui você acompanha.</small>
+        </div>
+      </div>
+      <div id="ra-profile" class="ra-profile hidden"></div>
+      <div class="form-grid">
+        <label class="field"><span>Usuário</span><input id="set-ra-user" class="input" value="${escapeHtml(s.raUser || '')}" autocomplete="off" /></label>
+        <label class="field">
+          <span>Web API Key</span>
+          <input id="set-ra-key" type="password" class="input" value="${escapeHtml(s.raApiKey || '')}" autocomplete="off" />
+        </label>
+        <small class="muted">A chave fica em retroachievements.org › Settings › Keys › Web API Key. Ela só permite ler dados, e fica guardada apenas neste aparelho.</small>
+        <div class="system-actions">
+          <button class="btn btn-primary" data-nav-item="true" id="btn-save-ra">Salvar e testar</button>
+          ${s.raUser ? '<button class="btn btn-secondary" data-nav-item="true" id="btn-clear-ra">Desconectar</button>' : ''}
+        </div>
+      </div>
+    `;
+
+    const showProfile = (p) => {
+      const box = container.querySelector('#ra-profile');
+      if (!box) return;
+      box.classList.remove('hidden');
+      box.innerHTML = `${p.avatar ? `<img src="${escapeHtml(p.avatar)}" alt="" />` : ''}<div><strong>${escapeHtml(p.user)}</strong><span>${p.points.toLocaleString('pt-BR')} pontos</span></div>`;
+    };
+
+    if (raIsConfigured(s)) getRaProfile(s).then(showProfile).catch(() => {});
+
+    container.querySelector('#btn-save-ra')?.addEventListener('click', () =>
+      runTask(async () => {
+        const raUser = container.querySelector('#set-ra-user').value.trim();
+        const raApiKey = container.querySelector('#set-ra-key').value.trim();
+        if (!raUser || !raApiKey) {
+          showToast('Preencha o usuário e a chave.', 'error');
+          return;
+        }
+        const profile = await getRaProfile({ raUser, raApiKey });
+        state.updateSettings({ raUser, raApiKey });
+        clearRaCache();
+        soundFX.play('confirm');
+        showToast(`Conectado como ${profile.user}.`, 'success');
+        renderSettingsTabContent();
+      }, 'RetroAchievements')
+    );
+
+    container.querySelector('#btn-clear-ra')?.addEventListener('click', () => {
+      state.updateSettings({ raUser: '', raApiKey: '' });
+      clearRaCache();
+      soundFX.play('back');
+      renderSettingsTabContent();
+    });
   } else if (settingsTab === 'scraper') {
     const s = state.settings;
     container.innerHTML = `
@@ -1362,7 +1751,7 @@ function renderSettingsTabContent() {
       <div class="form-grid">
         <label class="toggle-row" data-nav-item="true">
           <input type="checkbox" id="set-libretro" ${s.autoFetchLibretroCovers ? 'checked' : ''} />
-          <span>Buscar capas no Libretro Thumbnails</span>
+          <span>Buscar capas sozinho (Libretro e Wikipédia)</span>
         </label>
 
         <div class="form-section-title">ScreenScraper</div>
@@ -1518,6 +1907,15 @@ function renderSettingsTabContent() {
             : ''
         }
 
+        ${
+          nativeBridge.isNative()
+            ? `<label class="toggle-row" data-nav-item="true">
+          <input type="checkbox" id="set-immersive" ${s.immersiveMode !== false ? 'checked' : ''} />
+          <span>Tela cheia (esconde as barras do Android; deslize da borda para vê-las)</span>
+        </label>`
+            : ''
+        }
+
         <label class="toggle-row" data-nav-item="true">
           <input type="checkbox" id="set-vpad" ${s.virtualPadEnabled ? 'checked' : ''} />
           <span>Controle na tela (para jogar sem controle físico)</span>
@@ -1554,6 +1952,11 @@ function renderSettingsTabContent() {
         renderSettingsTabContent();
       }, 'Erro ao restaurar apps')
     );
+
+    container.querySelector('#set-immersive')?.addEventListener('change', (e) => {
+      state.updateSettings({ immersiveMode: e.target.checked });
+      applyImmersive();
+    });
 
     container.querySelector('#set-vpad')?.addEventListener('change', (e) => {
       state.updateSettings({ virtualPadEnabled: e.target.checked });
@@ -1605,6 +2008,7 @@ function renderSettingsTabContent() {
           soundFX.setEnabled(state.settings.soundEnabled !== false);
           el.virtualPad.classList.toggle('hidden', !state.settings.virtualPadEnabled);
           applyAppearance();
+          applyImmersive();
           showToast('Backup restaurado.', 'success');
           renderSettingsTabContent();
         }, 'Erro ao restaurar backup');
@@ -2374,6 +2778,7 @@ function bindDomEvents() {
     });
     // Ao voltar de um emulador (ou da Play Store), revalida emuladores instalados
     CapApp.addListener('resume', () => {
+      applyImmersive();
       state.refreshInstalledStatus().catch(() => {});
       state.syncAndroidApps({ quick: true }).catch(() => {});
     });
@@ -2405,6 +2810,8 @@ async function bootstrap() {
 
   soundFX.setEnabled(state.settings.soundEnabled !== false);
   applyAppearance();
+  applyImmersive();
+  initBattery();
   el.virtualPad.classList.toggle('hidden', !state.settings.virtualPadEnabled);
 
   renderPlatformTabs();
