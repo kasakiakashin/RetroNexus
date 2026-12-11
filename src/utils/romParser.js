@@ -113,28 +113,47 @@ function wrapTitle(title, maxChars = 16, maxLines = 3) {
 }
 
 /**
- * Capa SVG usada enquanto o jogo não tem arte baixada.
+ * Capa SVG usada enquanto o jogo não tem arte baixada (ou se nenhuma fonte tiver).
+ * Fundo escuro com um brilho na cor do console, em posição que varia por jogo,
+ * e o título grande embaixo, como as capas "sem arte" do Steam.
  */
 export function generateProceduralCover(title, platform) {
-  const accent = platform?.color || '#8a8a8a';
+  const accent = platform?.color || '#7d8a99';
   const short = platform?.short || 'ROM';
-  const lines = wrapTitle(title || 'Untitled', 16, 4);
+  const lines = wrapTitle(title || 'Sem nome', 13, 4);
 
-  // Capa neutra e plana: cinza com uma faixa discreta da cor do console e o título no topo
-  // (a base fica livre porque o card já sobrepõe o título lá).
+  // Variação estável por título: cada jogo ganha um brilho num lugar diferente
+  let h = 0;
+  for (const ch of String(title)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const gx = 20 + (h % 60);
+  const gy = 10 + ((h >> 7) % 40);
+
+  const lineHeight = 33;
+  const firstY = 392 - (lines.length - 1) * lineHeight;
   const lineSvg = lines
-    .map((line, i) => {
-      const y = 112 + i * 30;
-      return `<text x="26" y="${y}" fill="#e6e3de" font-family="system-ui, Roboto, sans-serif" font-size="24" font-weight="600">${escapeXml(line)}</text>`;
-    })
+    .map(
+      (line, i) =>
+        `<text x="24" y="${firstY + i * lineHeight}" fill="#f2f4f7" font-family="system-ui, Roboto, sans-serif" font-size="28" font-weight="700" letter-spacing="-0.3">${escapeXml(line)}</text>`
+    )
     .join('');
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 420" width="300" height="420">
-    <rect width="300" height="420" fill="#242424"/>
-    <rect width="300" height="420" fill="${accent}" fill-opacity="0.07"/>
-    <rect x="0" y="0" width="6" height="420" fill="${accent}" fill-opacity="0.55"/>
-    <text x="26" y="52" fill="#a8a49d" font-family="system-ui, Roboto, sans-serif" font-size="13" font-weight="600" letter-spacing="1">${escapeXml(short)}</text>
-    <rect x="26" y="68" width="250" height="1" fill="#ffffff" fill-opacity="0.08"/>
+    <defs>
+      <radialGradient id="g" cx="${gx}%" cy="${gy}%" r="85%">
+        <stop offset="0" stop-color="${accent}" stop-opacity="0.55"/>
+        <stop offset="0.55" stop-color="${accent}" stop-opacity="0.12"/>
+        <stop offset="1" stop-color="${accent}" stop-opacity="0"/>
+      </radialGradient>
+      <linearGradient id="s" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0.35" stop-color="#0d1015" stop-opacity="0"/>
+        <stop offset="1" stop-color="#0d1015" stop-opacity="0.85"/>
+      </linearGradient>
+    </defs>
+    <rect width="300" height="420" fill="#181d24"/>
+    <rect width="300" height="420" fill="url(#g)"/>
+    <rect width="300" height="420" fill="url(#s)"/>
+    <rect x="18" y="18" rx="6" width="${Math.max(44, short.length * 10 + 20)}" height="26" fill="#000" fill-opacity="0.35"/>
+    <text x="28" y="36" fill="#e9edf2" fill-opacity="0.85" font-family="system-ui, Roboto, sans-serif" font-size="13" font-weight="700" letter-spacing="0.8">${escapeXml(short)}</text>
     ${lineSvg}
   </svg>`;
 

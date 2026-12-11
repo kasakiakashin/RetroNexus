@@ -1848,3 +1848,200 @@ code {
   border-color: transparent;
   color: #1c1414;
 }
+
+/* ==========================================================================
+   Início: prateleiras horizontais (ideia do Steam Deck, com atalho "Ver todos",
+   prateleira por console e capa provisória legível)
+   ========================================================================== */
+.game-grid.home-shelves {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 0 40vh; /* deixa a última prateleira subir até o topo */
+  --shelf-card: clamp(96px, 29vw, 128px);
+}
+
+.shelf {
+  min-width: 0;
+  transition: opacity 0.2s ease;
+}
+
+.shelf:not(.active) {
+  opacity: 0.78;
+}
+
+.shelf-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 6px 4px 6px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--text-secondary);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6);
+}
+
+.shelf.active .shelf-title {
+  color: var(--text-primary);
+}
+
+.shelf[data-console] .shelf-title::before {
+  content: '';
+  align-self: center;
+  width: 4px;
+  height: 0.9em;
+  border-radius: 2px;
+  background: var(--shelf-accent, var(--accent));
+}
+
+.shelf-count {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.shelf-track {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  overflow-y: visible;
+  padding: 8px 4px 12px; /* espaço para o card focado crescer sem cortar */
+  scrollbar-width: none;
+  scroll-behavior: smooth;
+  overscroll-behavior-x: contain;
+}
+
+.shelf-track::-webkit-scrollbar {
+  display: none;
+}
+
+.shelf-track > .game-card {
+  flex: 0 0 var(--shelf-card);
+  width: var(--shelf-card);
+}
+
+/* O console já está no nome da prateleira */
+.shelf[data-console] .card-platform-badge {
+  display: none;
+}
+
+/* Card de destaque (primeiro de "Continue jogando"): horizontal, com a tela do jogo ao fundo */
+.shelf-track > .feature-card {
+  flex-basis: calc(var(--shelf-card) * 2.25);
+  width: calc(var(--shelf-card) * 2.25);
+  height: calc(var(--shelf-card) * 4 / 3);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  background: color-mix(in srgb, var(--card-accent) 22%, #14181e);
+}
+
+.feature-art {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.feature-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: saturate(1.05);
+}
+
+/* Quando o fundo é a própria capa (sem screenshot), ela vira um borrão e a capa nítida fica à direita */
+.feature-card .feature-bg + .feature-cover,
+.feature-card .feature-cover:only-child {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  bottom: 10px;
+  width: auto;
+  height: calc(100% - 20px);
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+  border-radius: 8px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55);
+}
+
+.feature-art::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(10, 12, 16, 0.88) 0%, rgba(10, 12, 16, 0.55) 45%, rgba(10, 12, 16, 0) 75%);
+}
+
+.feature-info {
+  position: relative;
+  z-index: 1;
+  padding: 12px 14px;
+  max-width: 62%;
+}
+
+.feature-kicker {
+  display: block;
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.feature-title {
+  margin: 4px 0 0;
+  font-size: 1rem;
+  line-height: 1.15;
+  font-weight: 700;
+  color: #fff;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.feature-card.app-card .feature-cover {
+  position: absolute;
+  top: 50%;
+  right: 22px;
+  width: 34%;
+  height: auto;
+  aspect-ratio: 1;
+  transform: translateY(-50%);
+  object-fit: contain;
+  border-radius: 22%;
+  box-shadow: none;
+}
+
+/* Atalho "Ver todos" no fim das prateleiras longas */
+.more-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  aspect-ratio: 3 / 4;
+  border: 1px dashed var(--border-strong);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.more-count {
+  font-size: 1.4rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+/* Paisagem: o painel lateral mostra o jogo, as prateleiras ficam mais baixas */
+@media (orientation: landscape) and (min-width: 640px) {
+  .game-grid.home-shelves {
+    --shelf-card: clamp(88px, 11vw, 132px);
+    padding-bottom: 50vh;
+  }
+}

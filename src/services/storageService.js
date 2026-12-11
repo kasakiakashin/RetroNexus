@@ -9,7 +9,8 @@ const LS_KEYS = {
   EMULATORS: 'retronexus_emulators_v1',
   FOLDERS: 'retronexus_folders_v1',
   SETTINGS: 'retronexus_settings_v1',
-  MOCK_INSTALLED: 'retronexus_mock_installed_v1'
+  MOCK_INSTALLED: 'retronexus_mock_installed_v1',
+  ART_MISSES: 'retronexus_art_misses_v1'
 };
 
 const DB_NAME = 'RetroNexusDB';
@@ -122,6 +123,15 @@ export const storageService = {
 
   saveMockInstalled(pkgList) {
     writeLocalJson(LS_KEYS.MOCK_INSTALLED, pkgList);
+  },
+
+  // ---- Jogos sem capa em nenhuma fonte: { [gameId]: quando tentou } ----
+  loadArtMisses() {
+    return readLocalJson(LS_KEYS.ART_MISSES, {});
+  },
+
+  saveArtMisses(map) {
+    writeLocalJson(LS_KEYS.ART_MISSES, map);
   },
 
   // ---- Games (IndexedDB) ----

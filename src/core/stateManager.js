@@ -69,7 +69,18 @@ export const APP_PLATFORM_IDS = ['androidgames', 'androidapps'];
 // Chave reservada no store de capas para o papel de parede personalizado
 export const WALLPAPER_KEY = '__wallpaper__';
 
+function imageLoads(url, timeoutMs = 8000) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    const timer = setTimeout(() => resolve(false), timeoutMs);
+    img.onload = () => { clearTimeout(timer); resolve(true); };
+    img.onerror = () => { clearTimeout(timer); resolve(false); };
+    img.src = url;
+  });
+}
+
 export const SPECIAL_TABS = [
+  { id: 'home', name: 'Início', short: 'INÍCIO', color: '#5aa9e6', special: true, home: true },
   { id: 'all', name: 'Todos os Jogos', short: 'TODOS', color: '#5b8cff', special: true },
   { id: 'recent', name: 'Jogados Recentemente', short: 'RECENTES', color: '#38d39f', special: true },
   { id: 'favorites', name: 'Favoritos', short: 'FAVORITOS', color: '#ffb84d', special: true }
@@ -87,7 +98,7 @@ class StateManager {
     this.games = [];
     this.artworkMap = {};
 
-    this.activeTab = 'all';
+    this.activeTab = 'home';
     this.searchQuery = '';
     this.focusedIndex = 0;
 
@@ -97,6 +108,15 @@ class StateManager {
     this._visibleCache = null;
     // Cache das capas SVG procedurais (evita regenerar o SVG a cada render da grade)
     this._coverCache = new Map();
+
+    // Tela Início: prateleira focada e a coluna lembrada de cada prateleira
+    this.homeRow = 0;
+    this.homeCols = {};
+    this._shelvesCache = null;
+
+    // Fila de capas em segundo plano
+    this._artQueueRunning = false;
+    this._brokenArt = new Set();
   }
 
   subscribe(fn) {
@@ -104,10 +124,14 @@ class StateManager {
     return () => this.listeners.delete(fn);
   }
 
-  emit(reason = 'update') {
-    if (reason !== 'focus') this._visibleCache = null;
+  emit(reason = 'update', detail = null) {
+    // 'focus' e 'cover' não mudam quais jogos aparecem: as listas em cache continuam valendo
+    if (reason !== 'focus' && reason !== 'cover') {
+      this._visibleCache = null;
+      this._shelvesCache = null;
+    }
     for (const fn of this.listeners) {
-      fn(this, reason);
+      fn(this, reason, detail);
     }
   }
 
@@ -143,7 +167,8 @@ class StateManager {
     }
 
     const validTabs = new Set(this.getTabs().map((t) => t.id));
-    this.activeTab = validTabs.has(this.settings.lastActiveTab) ? this.settings.lastActiveTab : 'all';
+    // Como no Steam Deck, o app sempre abre no Início
+    this.activeTab = 'home';
 
     // Verifica instalação de todos os emuladores cadastrados
     await this.refreshInstalledStatus();
@@ -164,6 +189,7 @@ class StateManager {
     }
 
     this.emit('init');
+    this.queueArtwork();
   }
 
   /**
@@ -180,6 +206,74 @@ class StateManager {
     this.settings.presetsVersion = version;
     storageService.saveEmulators(this.emulators);
     storageService.saveSettings(this.settings);
+  }
+
+  // ---- Tela Início (prateleiras) ----
+  isHome() {
+    return this.activeTab === 'home' && !this.searchQuery.trim();
+  }
+
+  /**
+   * Prateleiras do Início: continue jogando, favoritos, um por console e os apps Android.
+   */
+  getHomeShelves() {
+    if (this._shelvesCache) return this._shelvesCache;
+    const games = this._gamesOfShownPlatforms();
+    const byTitle = (a, b) => a.title.localeCompare(b.title);
+    const shelves = [];
+
+    const played = games.filter((g) => g.lastPlayed > 0).sort((a, b) => b.lastPlayed - a.lastPlayed);
+    if (played.length) {
+      shelves.push({ id: 'recent', title: 'Continue jogando', games: played.slice(0, 15), feature: true });
+    } else {
+      const added = games.filter((g) => !g.isApp).sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+      if (added.length) shelves.push({ id: 'recent', title: 'Adicionados recentemente', games: added.slice(0, 15), feature: true });
+    }
+
+    const favorites = games.filter((g) => g.favorite).sort(byTitle);
+    if (favorites.length) shelves.push({ id: 'favorites', title: 'Favoritos', games: favorites });
+
+    // Prateleiras longas mostram os primeiros e terminam num atalho "Ver todos" para a aba
+    const SHELF_MAX = 24;
+    const ordered = [...this.getEnabledPlatforms(), ...this.platforms.filter((p) => p.virtual)];
+    for (const plat of ordered) {
+      const list = games.filter((g) => g.platformId === plat.id).sort(byTitle);
+      if (!list.length) continue;
+      shelves.push({
+        id: plat.id,
+        title: plat.name,
+        color: plat.color,
+        games: list.slice(0, SHELF_MAX),
+        total: list.length,
+        moreTab: list.length > SHELF_MAX ? plat.id : null
+      });
+    }
+    for (const s of shelves) {
+      s.total ??= s.games.length;
+      s.size = s.games.length + (s.moreTab ? 1 : 0);
+    }
+
+    this._shelvesCache = shelves;
+    return shelves;
+  }
+
+  getHomeFocus() {
+    const shelves = this.getHomeShelves();
+    if (shelves.length === 0) return { row: 0, col: 0, shelf: null };
+    const row = Math.min(Math.max(0, this.homeRow), shelves.length - 1);
+    const shelf = shelves[row];
+    const col = Math.min(Math.max(0, this.homeCols[shelf.id] || 0), shelf.size - 1);
+    return { row, col, shelf };
+  }
+
+  setHomeFocus(row, col) {
+    const shelves = this.getHomeShelves();
+    if (shelves.length === 0) return;
+    const r = Math.min(Math.max(0, row), shelves.length - 1);
+    const shelf = shelves[r];
+    this.homeRow = r;
+    if (col !== undefined) this.homeCols[shelf.id] = Math.min(Math.max(0, col), shelf.size - 1);
+    this.emit('focus');
   }
 
   getTabs() {
@@ -263,9 +357,9 @@ class StateManager {
     this.games = this.games.filter((g) => g.platformId !== platformId);
 
     if (this.activeTab === platformId) {
-      this.activeTab = 'all';
+      this.activeTab = 'home';
       this.focusedIndex = 0;
-      this.settings.lastActiveTab = 'all';
+      this.settings.lastActiveTab = 'home';
       storageService.saveSettings(this.settings);
     }
     this.emit('platforms');
@@ -394,6 +488,8 @@ class StateManager {
       list = list.filter((g) => g.favorite);
     } else if (this.activeTab === 'recent') {
       list = list.filter((g) => g.lastPlayed > 0).sort((a, b) => b.lastPlayed - a.lastPlayed);
+    } else if (this.activeTab === 'home') {
+      // Busca a partir do Início procura em tudo, apps inclusive
     } else if (this.activeTab === 'all') {
       list = list.filter((g) => g.platformId !== 'androidapps');
     } else {
@@ -424,6 +520,7 @@ class StateManager {
   }
 
   getTabCount(tabId) {
+    if (tabId === 'home') return null;
     const shown = this._gamesOfShownPlatforms();
     if (tabId === 'all') return shown.filter((g) => g.platformId !== 'androidapps').length;
     if (tabId === 'favorites') return shown.filter((g) => g.favorite).length;
@@ -463,6 +560,10 @@ class StateManager {
   }
 
   getFocusedGame() {
+    if (this.isHome()) {
+      const { shelf, col } = this.getHomeFocus();
+      return shelf?.games[col] || null;
+    }
     const visible = this.getVisibleGames();
     return visible[this.focusedIndex] || null;
   }
@@ -472,6 +573,11 @@ class StateManager {
     const art = this.artworkMap[game.id];
     if (art?.coverUrl) return art.coverUrl;
     if (game.iconUrl) return game.iconUrl;
+    return this.getPlaceholderCover(game);
+  }
+
+  // Capa gerada, usada também quando a imagem baixada falha ao carregar
+  getPlaceholderCover(game) {
     const key = `${game.platformId}|${game.title}`;
     let cover = this._coverCache.get(key);
     if (!cover) {
@@ -663,6 +769,7 @@ class StateManager {
     ];
 
     this.updatePlatformConfig(platformId, { lastScannedAt: Date.now() });
+    this.queueArtwork();
     this.emit('games');
     return nextPlatformGames.length;
   }
@@ -789,9 +896,9 @@ class StateManager {
       }
       this.games = this.games.filter((g) => !g.isApp);
       if (APP_PLATFORM_IDS.includes(this.activeTab)) {
-        this.activeTab = 'all';
+        this.activeTab = 'home';
         this.focusedIndex = 0;
-        this.settings.lastActiveTab = 'all';
+        this.settings.lastActiveTab = 'home';
         storageService.saveSettings(this.settings);
       }
       this.emit('games');
@@ -864,11 +971,75 @@ class StateManager {
     return count;
   }
 
-  async setGameArtwork(gameId, coverUrl, heroUrl = '') {
+  async setGameArtwork(gameId, coverUrl, heroUrl = '', { quiet = false } = {}) {
     await storageService.saveArtwork(gameId, coverUrl, heroUrl);
     this.artworkMap[gameId] = { gameId, coverUrl, heroUrl: heroUrl || coverUrl, updatedAt: Date.now() };
-    this.emit('artwork');
+    // quiet: a interface só troca a imagem daquele card, sem redesenhar a tela toda
+    this.emit(quiet ? 'cover' : 'artwork', gameId);
   }
+
+  /**
+   * Busca em segundo plano as capas que faltam. Roda um jogo por vez para não
+   * travar a navegação; jogos sem capa em nenhuma fonte só são tentados de novo
+   * depois de 7 dias.
+   */
+  queueArtwork() {
+    if (this._artQueueRunning || this.settings.autoFetchLibretroCovers === false) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    this._artQueueRunning = true;
+    const RETRY_MS = 7 * 24 * 60 * 60 * 1000;
+    const misses = storageService.loadArtMisses();
+    const inFlight = new Set();
+    let stop = false;
+
+    const pickNext = () => {
+      const now = Date.now();
+      // Começa pelo que está na tela: jogos recentes e favoritos primeiro
+      return this._gamesOfShownPlatforms()
+        .filter((g) => !g.isApp && !inFlight.has(g.id) && !this.artworkMap[g.id]?.coverUrl && !(now - (misses[g.id] || 0) < RETRY_MS))
+        .sort((a, b) => (b.lastPlayed || 0) - (a.lastPlayed || 0) || Number(b.favorite) - Number(a.favorite))[0];
+    };
+
+    const worker = async () => {
+      for (let next = pickNext(); next && !stop; next = pickNext()) {
+        inFlight.add(next.id);
+        try {
+          const res = await this.findGameArtwork(next);
+          // Link que já falhou só volta se carregar agora (pode ter sido só a rede lenta)
+          const ok = res && (!this._brokenArt.has(res.coverUrl) || (await imageLoads(res.coverUrl)));
+          if (ok && this.games.some((g) => g.id === next.id)) {
+            await this.setGameArtwork(next.id, res.coverUrl, res.heroUrl, { quiet: true });
+          } else {
+            misses[next.id] = Date.now();
+          }
+          storageService.saveArtMisses(misses);
+        } catch {
+          // Sem resposta (rede caiu, limite da API): para e tenta na próxima abertura
+          stop = true;
+        }
+      }
+    };
+
+    // Três buscas por vez: rápido o bastante sem disputar a rede com a navegação
+    Promise.all([worker(), worker(), worker()]).finally(() => {
+      this._artQueueRunning = false;
+    });
+  }
+
+  /**
+   * A capa salva não carregou (link morto). Apaga e devolve o jogo para a fila;
+   * o link fica marcado para não ser aceito de novo nesta sessão.
+   */
+  async forgetBrokenArtwork(gameId) {
+    const art = this.artworkMap[gameId];
+    if (!art?.coverUrl || art.coverUrl.startsWith('data:')) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    this._brokenArt.add(art.coverUrl);
+    delete this.artworkMap[gameId];
+    await storageService.deleteArtwork(gameId);
+    this.queueArtwork();
+  }
+
 
   async clearGameArtwork(gameId) {
     await storageService.deleteArtwork(gameId);

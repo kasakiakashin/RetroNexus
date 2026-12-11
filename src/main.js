@@ -129,7 +129,7 @@ function renderPlatformTabs() {
           style="--tab-accent: ${tab.color}"
         >
           <span class="tab-label">${escapeHtml(tab.short)}</span>
-          <span class="tab-count">${count}</span>
+          ${count == null ? "" : `<span class="tab-count">${count}</span>`}
         </button>
       `;
     })
@@ -146,6 +146,19 @@ function renderPlatformTabs() {
 
 function renderHero() {
   const game = state.getFocusedGame();
+  const homeShelf = state.isHome() ? state.getHomeFocus().shelf : null;
+  if (!game && homeShelf) {
+    // Foco no atalho "Ver todos" de uma prateleira
+    el.heroPlatform.textContent = 'Início';
+    el.heroTitle.textContent = homeShelf.title;
+    el.heroMeta.textContent = `${homeShelf.total} jogos  •  A abre a lista completa`;
+    el.heroEmulator.innerHTML = '';
+    el.heroCoverFrame.classList.add('empty');
+    el.heroPlayLabel.textContent = 'Ver todos';
+    el.heroPlayBtn.disabled = false;
+    el.heroOptionsBtn.disabled = true;
+    return;
+  }
   if (!game) {
     const tab = state.getTabs().find((t) => t.id === state.activeTab);
     setBackdrop(state.getBackdropUrl(null));
@@ -252,21 +265,35 @@ function renderGameGrid() {
 
   el.emptyState.classList.add('hidden');
 
+  const home = state.isHome();
+  el.gameGrid.classList.toggle('home-shelves', home);
+  el.gameGrid.setAttribute('role', home ? 'list' : 'grid');
+  if (home) {
+    renderHomeShelves();
+    return;
+  }
+
   if (state.focusedIndex >= games.length) {
     state.focusedIndex = games.length - 1;
   }
 
   el.gameGrid.innerHTML = games
-    .map((game, idx) => {
+    .map((game, idx) => gameCardHtml(game, { focused: idx === state.focusedIndex, attrs: `data-index="${idx}"` }))
+    .join('');
+
+  syncGridFocusVisual(false);
+  renderHero();
+}
+
+function gameCardHtml(game, { focused = false, attrs = '' } = {}) {
       const platform = state.getPlatform(game.platformId);
       const cover = state.getGameCover(game);
-      const isFocused = idx === state.focusedIndex;
       const isIconCover = game.isApp && cover === game.iconUrl;
       const isPlaceholder = cover.startsWith('data:image/svg+xml');
       return `
         <article
-          class="game-card ${isFocused ? 'focused' : ''} ${isIconCover ? 'app-card' : ''} ${isPlaceholder ? 'placeholder-card' : ''}"
-          data-index="${idx}"
+          class="game-card ${focused ? 'focused' : ''} ${isIconCover ? 'app-card' : ''} ${isPlaceholder ? 'placeholder-card' : ''}"
+          ${attrs}
           data-game-id="${game.id}"
           style="--card-accent: ${platform?.color || '#9a9a9a'}"
           tabindex="-1"
@@ -282,11 +309,75 @@ function renderGameGrid() {
           </div>
         </article>
       `;
+}
+
+// ---- Tela Início: prateleiras horizontais (Continue jogando, Favoritos, um por console) ----
+function featureCardHtml(game, attrs) {
+  const platform = state.getPlatform(game.platformId);
+  const cover = state.getGameCover(game);
+  const hero = state.getGameHero(game);
+  const isIcon = game.isApp && cover === game.iconUrl;
+  const when = game.lastPlayed ? formatRelativeTime(game.lastPlayed) : 'Novo na biblioteca';
+  return `
+    <article class="game-card feature-card ${isIcon ? 'app-card' : ''}" ${attrs}
+      style="--card-accent: ${platform?.color || '#9a9a9a'}" tabindex="-1">
+      <div class="feature-art">
+        ${hero && !isIcon ? `<img class="feature-bg" src="${escapeHtml(hero)}" alt="" loading="lazy" />` : ''}
+        <img class="game-cover feature-cover" src="${escapeHtml(cover)}" alt="${escapeHtml(game.title)}" loading="lazy" />
+      </div>
+      <div class="feature-info">
+        <span class="feature-kicker">${escapeHtml(platform?.short || '')} · ${escapeHtml(when)}</span>
+        <h3 class="feature-title">${escapeHtml(game.title)}</h3>
+      </div>
+      <button class="card-more-btn" data-action="card-options" data-game-id="${game.id}" title="Opções (X)">⋯</button>
+    </article>`;
+}
+
+function renderHomeShelves() {
+  const shelves = state.getHomeShelves();
+  const focus = state.getHomeFocus();
+  el.gameGrid.innerHTML = shelves
+    .map((shelf, row) => {
+      const cards = shelf.games
+        .map((game, col) => {
+          const attrs = `data-row="${row}" data-col="${col}"`;
+          return shelf.feature && col === 0
+            ? featureCardHtml(game, `${attrs} data-game-id="${game.id}"`)
+            : gameCardHtml(game, { attrs });
+        })
+        .join('');
+      const more = shelf.moreTab
+        ? `<button class="game-card more-card" data-row="${row}" data-col="${shelf.games.length}" data-more-tab="${shelf.moreTab}" tabindex="-1">
+             <span class="more-count">${shelf.total}</span><span>Ver todos</span>
+           </button>`
+        : '';
+      return `
+        <section class="shelf" data-shelf-row="${row}" ${shelf.color ? `data-console="1" style="--shelf-accent: ${shelf.color}"` : ""} role="listitem">
+          <h2 class="shelf-title">${escapeHtml(shelf.title)}<span class="shelf-count">${shelf.total}</span></h2>
+          <div class="shelf-track">${cards}${more}</div>
+        </section>`;
     })
     .join('');
-
+  if (focus.shelf) state.homeRow = focus.row;
   syncGridFocusVisual(false);
-  renderHero();
+}
+
+// Troca só a imagem do jogo que ganhou capa (a fila de capas roda com o usuário navegando)
+function refreshGameCover(gameId) {
+  const game = state.games.find((g) => g.id === gameId);
+  if (!game) return;
+  const cover = state.getGameCover(game);
+  el.gameGrid.querySelectorAll(`.game-card[data-game-id="${CSS.escape(gameId)}"]`).forEach((card) => {
+    card.classList.remove('placeholder-card');
+    const img = card.querySelector('img.game-cover');
+    if (img) img.src = cover;
+    const bg = card.querySelector('.feature-bg');
+    const hero = state.getGameHero(game);
+    if (card.classList.contains('feature-card') && hero && !bg) {
+      card.querySelector('.feature-art')?.insertAdjacentHTML('afterbegin', `<img class="feature-bg" src="${escapeHtml(hero)}" alt="" />`);
+    }
+  });
+  if (state.getFocusedGame()?.id === gameId) renderHero();
 }
 
 // Troca o fundo só quando a URL muda (evita reprocessar o blur a cada movimento do D-Pad)
@@ -379,6 +470,10 @@ function renderEmptyStateHtml() {
 }
 
 function syncGridFocusVisual(smoothScroll = true) {
+  if (state.isHome()) {
+    syncHomeFocusVisual(smoothScroll);
+    return;
+  }
   const cards = el.gameGrid.querySelectorAll('.game-card');
   cards.forEach((card, idx) => {
     const active = idx === state.focusedIndex;
@@ -392,6 +487,45 @@ function syncGridFocusVisual(smoothScroll = true) {
     }
   });
   renderHero();
+}
+
+function syncHomeFocusVisual(smooth) {
+  const { row, col } = state.getHomeFocus();
+  el.gameGrid.querySelectorAll('.game-card.focused').forEach((c) => c.classList.remove('focused'));
+  el.gameGrid.querySelectorAll('.shelf.active').forEach((s) => s.classList.remove('active'));
+  const shelfEl = el.gameGrid.querySelector(`.shelf[data-shelf-row="${row}"]`);
+  const card = shelfEl?.querySelector(`.game-card[data-col="${col}"]`);
+  if (shelfEl && card) {
+    shelfEl.classList.add('active');
+    card.classList.add('focused');
+    const behavior = smooth ? 'smooth' : 'auto';
+    // Prateleira: alinha o card à esquerda, mantendo o anterior parcialmente visível
+    const track = card.parentElement;
+    const left = Math.max(0, card.offsetLeft - track.offsetLeft - 28);
+    track.scrollTo({ left, behavior });
+    // Tela: prateleira ativa logo abaixo do topo da área da biblioteca
+    const stage = el.gameGrid.parentElement;
+    const top = shelfEl.offsetTop - el.gameGrid.offsetTop - 4;
+    stage.scrollTo({ top: Math.max(0, top), behavior });
+  }
+  renderHero();
+}
+
+function moveHomeFocus(dRow, dCol) {
+  const shelves = state.getHomeShelves();
+  const { row, col } = state.getHomeFocus();
+  if (!shelves.length) return;
+  if (dRow) {
+    const next = row + dRow;
+    if (next < 0 || next >= shelves.length) return;
+    soundFX.play('move');
+    state.setHomeFocus(next);
+  } else {
+    const next = col + dCol;
+    if (next < 0 || next >= shelves[row].size) return;
+    soundFX.play('move');
+    state.setHomeFocus(row, next);
+  }
 }
 
 /**
@@ -1970,8 +2104,24 @@ function handleInputAction(action) {
     }
   }
 
-  // 3. Navegação principal na Grade de Jogos
+  // 3. Navegação principal: prateleiras do Início ou grade
   const visible = state.getVisibleGames();
+
+  if (state.isHome()) {
+    const dirs = { left: [0, -1], right: [0, 1], up: [-1, 0], down: [1, 0] };
+    if (dirs[action]) {
+      moveHomeFocus(...dirs[action]);
+      return;
+    }
+    if (action === 'confirm' && !state.getFocusedGame()) {
+      const shelf = state.getHomeFocus().shelf;
+      if (shelf?.moreTab) {
+        soundFX.play('tab');
+        state.setActiveTab(shelf.moreTab);
+        return;
+      }
+    }
+  }
 
   switch (action) {
     case 'prevTab':
@@ -2102,6 +2252,22 @@ function bindDomEvents() {
 
     const card = e.target.closest('.game-card');
     if (!card) return;
+
+    if (card.dataset.row !== undefined) {
+      // Início: 1º toque foca, 2º toque abre (ou vai para a aba, no "Ver todos")
+      const row = Number(card.dataset.row);
+      const col = Number(card.dataset.col);
+      const cur = state.getHomeFocus();
+      if (cur.row === row && cur.col === col) {
+        if (card.dataset.moreTab) state.setActiveTab(card.dataset.moreTab);
+        else handleLaunchGame(card.dataset.gameId);
+      } else {
+        soundFX.play('move');
+        state.setHomeFocus(row, col);
+      }
+      return;
+    }
+
     const idx = Number(card.dataset.index);
     const gameId = card.dataset.gameId;
 
@@ -2117,7 +2283,43 @@ function bindDomEvents() {
   el.heroPlayBtn.addEventListener('click', () => {
     const g = state.getFocusedGame();
     if (g) handleLaunchGame(g.id);
+    else if (state.isHome()) handleInputAction('confirm');
   });
+
+  // Girar o celular muda o tamanho das prateleiras: recentraliza o card focado
+  let resizeTimer = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => syncGridFocusVisual(false), 150);
+  });
+
+  el.heroCover.addEventListener('error', () => {
+    const game = state.getFocusedGame();
+    const fallback = game ? state.getPlaceholderCover(game) : '';
+    if (fallback && el.heroCover.getAttribute('src') !== fallback) el.heroCover.src = fallback;
+  });
+
+  // Capa que não carrega (link quebrado, sem internet) volta para a capa gerada
+  el.gameGrid.addEventListener(
+    'error',
+    (e) => {
+      const img = e.target;
+      if (!(img instanceof HTMLImageElement)) return;
+      if (img.classList.contains('feature-bg')) {
+        img.remove();
+        return;
+      }
+      const game = state.games.find((g) => g.id === img.closest('[data-game-id]')?.dataset.gameId);
+      if (!game) return;
+      const fallback = state.getPlaceholderCover(game);
+      if (img.src !== fallback) {
+        img.src = fallback;
+        img.closest('.game-card')?.classList.add('placeholder-card');
+        state.forgetBrokenArtwork(game.id);
+      }
+    },
+    true
+  );
 
   el.heroOptionsBtn.addEventListener('click', () => {
     const g = state.getFocusedGame();
@@ -2188,9 +2390,11 @@ async function bootstrap() {
 
   bindDomEvents();
 
-  state.subscribe((_, reason) => {
+  state.subscribe((_, reason, detail) => {
     if (reason === 'focus') {
       syncGridFocusVisual(true);
+    } else if (reason === 'cover') {
+      refreshGameCover(detail);
     } else {
       renderPlatformTabs();
       renderGameGrid();
